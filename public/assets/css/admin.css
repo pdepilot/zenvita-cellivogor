@@ -1,0 +1,152 @@
+body.app-body.admin-body { background: #f3f5f1; }
+body.app-body.admin-body .app-main { background: #f3f5f1; }
+body.app-body.admin-body .app-sidebar {
+  background: #121815;
+  border-right: 0;
+  box-shadow: none;
+}
+body.app-body.admin-body .sidebar-brand,
+body.app-body.admin-body .sidebar-brand strong,
+body.app-body.admin-body .sidebar-brand small,
+body.app-body.admin-body .sidebar-link,
+body.app-body.admin-body .sidebar-link i { color: rgba(255, 255, 255, 0.88); }
+body.app-body.admin-body .sidebar-brand small { color: #e4c98a; letter-spacing: 0.14em; }
+body.app-body.admin-body .sidebar-link:hover,
+body.app-body.admin-body .sidebar-link.is-active,
+body.app-body.admin-body .sidebar-link[aria-current="page"] {
+  background: rgba(198, 161, 90, 0.14);
+  color: #f6e7c3;
+  box-shadow: inset 3px 0 0 #c6a15a;
+}
+.btn-approve, .btn-reject { border-radius: 999px; }
+.admin-kicker {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.35rem;
+  color: var(--gold-deep);
+  font-size: 0.75rem;
+  font-weight: 700;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+}
+.action-row { display: flex; flex-wrap: wrap; gap: 0.35rem; }
+.btn-approve { background: #e5f6ec; border: 1px solid #c9ead6; color: #14663a; border-radius: 999px; }
+.btn-reject { background: #fdeceb; border: 1px solid #f4d0cd; color: #8d2f2a; border-radius: 999px; }
+.inspector { display: grid; gap: 0.4rem; }
+.activity-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 0.4rem; }
+.activity-list li { display: grid; grid-template-columns: 10px 1fr; gap: 0.7rem; align-items: start; }
+.activity-list i { width: 10px; height: 10px; margin-top: 0.4rem; border-radius: 50%; background: var(--green-mid); display: block; }
+.settings-card + .settings-card { margin-top: 0.5rem; }
+.switch-row { display: flex; justify-content: space-between; gap: 0.7rem; align-items: center; padding: 0.45rem 0; border-bottom: 1px solid var(--line); }
+.switch-row:last-child { border-bottom: 0; }
+.switch-row > div { min-width: 0; }
+.switch-row .form-check-input { flex: 0 0 auto; }
+
+@media (max-width: 767.98px) {
+  .switch-row {
+    flex-direction: column;
+    align-items: flex-start;
+  }
+  .action-row { width: 100%; }
+  .action-row .btn {
+    flex: 1 1 calc(50% - 0.35rem);
+    min-width: 0;
+  }
+  body.app-body.admin-body .stat-grid { grid-template-columns: 1fr; }
+}
+
+@media (max-width: 575.98px) {
+  .admin-kicker { font-size: 0.68rem; }
+  .activity-list li { gap: 0.55rem; }
+  .action-row .btn { flex: 1 1 100%; }
+}
+
+.product-table-thumb {
+  width: 48px;
+  height: 48px;
+  object-fit: cover;
+  border-radius: 10px;
+  background: #e8eee6;
+  display: block;
+}
+
+.product-image-preview {
+  width: 96px;
+  height: 96px;
+  object-fit: cover;
+  border-radius: 12px;
+  background: #e8eee6;
+  border: 1px solid rgba(26, 46, 26, 0.12);
+}
+
+#packageForm textarea.form-control {
+  min-height: 110px;
+  resize: vertical;
+}
+body.app-body .package-desc {
+  color: #5c6b60;
+  font-size: 0.9rem;
+  margin: 0.35rem 0 0.55rem;
+  white-space: pre-wrap;
+}
+
+.email-preview-box {
+  border: 1px solid var(--line, #dfe6df);
+  border-radius: 14px;
+  background: #f7faf6;
+  padding: 0.85rem;
+  min-height: 220px;
+  overflow: auto;
+  max-height: 520px;
+}
+.email-preview-box iframe {
+  width: 100%;
+  min-height: 420px;
+  border: 0;
+  background: #fff;
+  border-radius: 10px;
+}
+#emailMembers {
+  min-height: 180px;
+}
+
+.awards-grid {
+  display: grid;
+  gap: 0.85rem;
+  grid-template-columns: repeat(auto-fill, minmax(240px, 1fr));
+}
+.award-card {
+  border: 1px solid var(--line, #dfe6df);
+  border-radius: 14px;
+  padding: 0.85rem;
+  background: #fff;
+}
+.award-card.is-earned {
+  border-color: #c6a15a;
+  box-shadow: inset 0 0 0 1px rgba(198, 161, 90, 0.35);
+}
+.award-card img {
+  width: 100%;
+  max-height: 140px;
+  object-fit: cover;
+  border-radius: 10px;
+  margin-bottom: 0.55rem;
+}
+.award-progress {
+  display: grid;
+  gap: 0.35rem;
+  margin-top: 0.55rem;
+  font-size: 0.8rem;
+  color: #5c6b60;
+}
+.award-progress .bar {
+  height: 8px;
+  border-radius: 999px;
+  background: #e8eee8;
+  overflow: hidden;
+}
+.award-progress .bar > span {
+  display: block;
+  height: 100%;
+  background: #1f7a4d;
+}
