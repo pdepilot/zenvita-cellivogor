@@ -1,9 +1,13 @@
-﻿<?php
+<?php
 require_once __DIR__ . '/api/bootstrap.php';
 $pdo = db();
 ensure_package_description_column($pdo);
 ensure_registration_payments_table($pdo);
-$packages = $pdo->query('SELECT code, name, description, price, pv, bottles FROM packages ORDER BY price ASC')->fetchAll();
+$packages = $pdo->query(
+    has_package_comp_columns($pdo)
+        ? 'SELECT code, name, description, price, pv, bottles FROM packages WHERE is_active = 1 ORDER BY price ASC'
+        : 'SELECT code, name, description, price, pv, bottles FROM packages ORDER BY price ASC'
+)->fetchAll();
 
 $paidFlag = isset($_GET['paid']) && (string) $_GET['paid'] === '1';
 // When returning from Paystack, `ref` is the payment reference; sponsor is `sponsor`.

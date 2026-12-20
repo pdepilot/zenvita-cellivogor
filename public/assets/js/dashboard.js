@@ -6,7 +6,7 @@
     return;
   }
 
-  var ORDER = ["vision", "silver", "gold", "diamond", "platinum"];
+  var ORDER = ["crystal", "emerald", "luxury", "leadership", "visionary", "imperial", "gold_growth", "outstanding", "royal"];
 
   var serverWallet = null;
 
@@ -42,8 +42,8 @@
   }
 
   function packageKey() {
-    var key = (session().package || "vision").toLowerCase();
-    return Z.packages[key] ? key : "vision";
+    var key = (session().package || "crystal").toLowerCase();
+    return Z.packages[key] ? key : (Object.keys(Z.packages)[0] || "crystal");
   }
 
   function currentPackage() {
@@ -342,8 +342,15 @@
     if (eagleLabel) {
       eagleLabel.textContent = splitOn ? "Eagle land and Homes LTD Reserve (60%)" : "Eagle land and Homes LTD Reserve";
     }
+    var unilevel = sumType("Unilevel");
+    var personalRepurchase = sumType("Personal Repurchase");
+    var celebration = sumType("Celebration Bonus");
+    var pkg = currentPackage() || { price: 0, pv: 0 };
+    var monthly = window.__zenvitaMonthlyPv || { period: "", lesser: 0 };
+    var dailyPairs = Number(window.__zenvitaDailyMatchedPairs || 0);
+    var dailyBinary = Number(window.__zenvitaDailyBinaryEarnings || 0);
     var values = {
-      statEarnings: Z.formatNaira(direct + indirect + pairing + upgrade),
+      statEarnings: Z.formatNaira(direct + indirect + pairing + upgrade + unilevel + personalRepurchase + celebration),
       statBalance: Z.formatNaira(money.available),
       statWithdrawable: Z.formatNaira(money.withdrawable || 0),
       statEagleLands: Z.formatNaira(eagleReserve),
@@ -354,14 +361,24 @@
       statRight: Number(TREE.rightPv || 0).toLocaleString("en-NG"),
       statCumLeft: Number((window.__zenvitaCumulative && window.__zenvitaCumulative.left) || 0).toLocaleString("en-NG"),
       statCumRight: Number((window.__zenvitaCumulative && window.__zenvitaCumulative.right) || 0).toLocaleString("en-NG"),
+      statMonthlyLesserPv: Number(monthly.lesser || 0).toLocaleString("en-NG"),
+      statMonthlyPeriod: monthly.period ? ("Period " + monthly.period) : "This month",
+      statDailyBinary: Z.formatNaira(dailyBinary),
+      statDailyPairs: String(dailyPairs),
+      statPackagePrice: Z.formatNaira(pkg.price || 0),
+      statPackagePv: Number(pkg.pv || 0).toLocaleString("en-NG"),
       teamLeftCount: String(TEAM.filter(function (person) { return person.side === "left"; }).length),
       teamRightCount: String(TEAM.filter(function (person) { return person.side === "right"; }).length),
       teamActive: String(active),
       teamInactive: String(TEAM.length - active),
       sumDirect: Z.formatNaira(direct),
-      sumIndirect: Z.formatNaira(indirect),
+      sumIndirect: Z.formatNaira(indirect + unilevel + personalRepurchase),
+      sumIndirectDash: Z.formatNaira(indirect),
       sumPairing: Z.formatNaira(pairing),
-      sumUpgrade: Z.formatNaira(upgrade)
+      sumUpgrade: Z.formatNaira(upgrade),
+      sumUnilevel: Z.formatNaira(unilevel),
+      sumPersonalRepurchase: Z.formatNaira(personalRepurchase),
+      sumCelebration: Z.formatNaira(celebration)
     };
     Object.keys(values).forEach(function (id) {
       var node = document.getElementById(id);
@@ -1292,14 +1309,12 @@
       return '<article class="award-card' + (award.earned ? ' is-earned' : '') + '">'
         + img
         + '<strong>' + Z.escapeHtml(award.title || 'Award') + '</strong>'
-        + (award.earned ? '<div class="text-success small">Earned' + (award.grantedAt ? ' · ' + Z.escapeHtml(award.grantedAt) : '') + '</div>' : '')
+        + (award.earned ? '<div class="text-success small">Achieved (' + Z.escapeHtml(award.approvalStatus || 'pending') + ')' + (award.grantedAt ? ' · ' + Z.escapeHtml(award.grantedAt) : '') + '</div>' : '<div class="small text-muted">In progress (not yet achieved)</div>')
         + '<div class="small text-muted">' + Z.escapeHtml(award.description || '') + '</div>'
-        + '<div class="mt-2 small">Needs ' + Number(award.leftPvRequired || 0).toLocaleString("en-NG") + ' left / '
-        + Number(award.rightPvRequired || 0).toLocaleString("en-NG") + ' right cumulative PV</div>'
-        + '<div class="mt-1 small">' + (rewards.join(' · ') || '—') + '</div>'
+        + '<div class="mt-2 small">Requires ' + Number(award.lesserLegPvRequired || award.leftPvRequired || 0).toLocaleString("en-NG") + ' lesser-leg PV (monthly)</div>'
+        + '<div class="mt-1 small">' + (rewards.join(' · ') || '—') + (award.rewardType ? ' (' + Z.escapeHtml(award.rewardType) + ')' : '') + '</div>'
         + '<div class="award-progress">'
-        + '<div>Left progress ' + Number(award.progressLeft || 0) + '%</div><div class="bar"><span style="width:' + Number(award.progressLeft || 0) + '%"></span></div>'
-        + '<div>Right progress ' + Number(award.progressRight || 0) + '%</div><div class="bar"><span style="width:' + Number(award.progressRight || 0) + '%"></span></div>'
+        + '<div>Monthly lesser-leg progress ' + Number(award.progressLesser != null ? award.progressLesser : (award.progressLeft || 0)) + '%</div><div class="bar"><span style="width:' + Number(award.progressLesser != null ? award.progressLesser : (award.progressLeft || 0)) + '%"></span></div>'
         + '</div></article>';
     }).join('');
   }
@@ -1309,6 +1324,9 @@
     window.__zenvitaUser = payload.user;
     window.__zenvitaPrimaryAccount = payload.primaryAccount || null;
     window.__zenvitaLinkedAccounts = payload.linkedAccounts || [];
+    window.__zenvitaMonthlyPv = payload.monthlyPv || { period: "", left: 0, right: 0, lesser: 0 };
+    window.__zenvitaDailyMatchedPairs = Number(payload.dailyMatchedPairs || 0);
+    window.__zenvitaDailyBinaryEarnings = Number(payload.dailyBinaryEarnings || 0);
     window.__zenvitaAwardRank = payload.award_rank
       || (payload.user && (payload.user.award_rank || payload.user.awardRank))
       || "Member";

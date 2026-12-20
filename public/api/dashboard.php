@@ -187,7 +187,14 @@ foreach ($teamSeries as $row) {
 }
 
 ensure_package_description_column($pdo);
-$packageRows = $pdo->query('SELECT code, name, description, price, bottles, pv, direct_bonus, daily_pairs, pair_amount, daily_cap FROM packages ORDER BY price');
+$hasCompCols = has_package_comp_columns($pdo);
+$packageRows = $pdo->query(
+    $hasCompCols
+        ? 'SELECT code, name, description, price, bottles, pv, direct_bonus, matching_percent, daily_pairs, pair_amount, daily_cap,
+                  indirect_max_generation, unilevel_rate, unilevel_personal_rate, unilevel_generations, unilevel_config_status
+           FROM packages WHERE is_active = 1 ORDER BY price'
+        : 'SELECT code, name, description, price, bottles, pv, direct_bonus, daily_pairs, pair_amount, daily_cap FROM packages ORDER BY price'
+);
 $packages = [];
 foreach ($packageRows as $row) {
     $packages[] = [
@@ -198,15 +205,32 @@ foreach ($packageRows as $row) {
         'bottles' => (int) $row['bottles'],
         'pv' => (int) $row['pv'],
         'bonus' => (float) $row['direct_bonus'],
+        'matchingPercent' => (float) ($row['matching_percent'] ?? 0),
         'matches' => (int) $row['daily_pairs'],
         'perMatch' => (float) $row['pair_amount'],
         'dailyMax' => (float) $row['daily_cap'],
+        'indirectMaxGeneration' => (int) ($row['indirect_max_generation'] ?? 0),
+        'unilevelRate' => (float) ($row['unilevel_rate'] ?? 0),
+        'unilevelPersonalRate' => (float) ($row['unilevel_personal_rate'] ?? 0),
+        'unilevelGenerations' => (int) ($row['unilevel_generations'] ?? 0),
+        'unilevelConfigStatus' => (string) ($row['unilevel_config_status'] ?? 'confirmed'),
     ];
 }
 
 $freshUser = current_user() ?: $user;
 $awardRank = trim((string) ($freshUser['award_rank'] ?? '')) ?: 'Member';
 $linkedAccounts = linked_accounts_for_email($pdo, (string) ($freshUser['email'] ?? ''));
+$monthlyPv = get_monthly_leg_pv($pdo, (int) $user['id']);
+$pairPvBase = max(1, (int) setting('pair_pv', '40'));
+$dailyPairingStmt = $pdo->prepare(
+    "SELECT COALESCE(SUM(amount), 0) AS amt, COALESCE(SUM(pv), 0) AS pv_used
+     FROM commissions
+     WHERE user_id = ? AND commission_type = 'Pairing' AND earned_on = CURDATE()"
+);
+$dailyPairingStmt->execute([(int) $user['id']]);
+$dailyPairingRow = $dailyPairingStmt->fetch(PDO::FETCH_ASSOC) ?: ['amt' => 0, 'pv_used' => 0];
+$dailyBinaryEarnings = round((float) $dailyPairingRow['amt'], 2);
+$dailyMatchedPairs = (int) floor(((int) $dailyPairingRow['pv_used']) / $pairPvBase);
 
 json_out([
     'ok' => true,
@@ -231,6 +255,12 @@ json_out([
     'indirect' => $byType['Indirect Referral'] ?? 0,
     'pairing' => $byType['Pairing'] ?? 0,
     'upgrade' => $byType['Upgrade'] ?? 0,
+    'unilevel' => $byType['Unilevel'] ?? 0,
+    'personalRepurchase' => $byType['Personal Repurchase'] ?? 0,
+    'celebration' => $byType['Celebration Bonus'] ?? 0,
+    'dailyMatchedPairs' => $dailyMatchedPairs,
+    'dailyBinaryEarnings' => $dailyBinaryEarnings,
+    'monthlyPv' => $monthlyPv,
     'left_pv' => (int) ($freshUser['left_pv'] ?? $user['left_pv'] ?? 0),
     'right_pv' => (int) ($freshUser['right_pv'] ?? $user['right_pv'] ?? 0),
     'cumulative_left_pv' => (int) ($freshUser['cumulative_left_pv'] ?? $user['cumulative_left_pv'] ?? 0),
@@ -248,13 +278,21 @@ json_out([
     'transactions' => $transactions,
     'withdrawals' => $withdrawals,
     'packages' => $packages,
-    'pv_awards' => (static function () use ($pdo, $freshUser, $user): array {
+    'pv_awards' => (static function () use ($pdo, $freshUser, $user, $monthlyPv): array {
+        $hasMonthly = has_monthly_awards_schema($pdo);
         $cumLeft = (int) ($freshUser['cumulative_left_pv'] ?? $user['cumulative_left_pv'] ?? 0);
         $cumRight = (int) ($freshUser['cumulative_right_pv'] ?? $user['cumulative_right_pv'] ?? 0);
+        $lesserMonthly = (int) ($monthlyPv['lesser'] ?? 0);
+        $periodYm = (string) ($monthlyPv['period'] ?? date('Y-m'));
         $granted = [];
         try {
-            $g = $pdo->prepare('SELECT award_id, granted_at, cash_amount, material_prize FROM pv_award_grants WHERE user_id = ?');
-            $g->execute([(int) $user['id']]);
+            if ($hasMonthly) {
+                $g = $pdo->prepare('SELECT award_id, granted_at, cash_amount, material_prize, reward_type, reward_value, approval_status, qualifying_pv FROM pv_award_grants WHERE user_id = ? AND period_ym = ?');
+                $g->execute([(int) $user['id'], $periodYm]);
+            } else {
+                $g = $pdo->prepare('SELECT award_id, granted_at, cash_amount, material_prize FROM pv_award_grants WHERE user_id = ?');
+                $g->execute([(int) $user['id']]);
+            }
             foreach ($g->fetchAll(PDO::FETCH_ASSOC) as $row) {
                 $granted[(int) $row['award_id']] = $row;
             }
@@ -263,8 +301,9 @@ json_out([
         }
         $out = [];
         try {
+            $selectExtra = $hasMonthly ? ', reward_type, reward_value, lesser_leg_pv_required' : '';
             $rows = $pdo->query(
-                "SELECT id, title, description, left_pv_required, right_pv_required, cash_amount, material_prize, image_path, sort_order
+                "SELECT id, title, description, left_pv_required, right_pv_required, cash_amount, material_prize, image_path, sort_order{$selectExtra}
                  FROM pv_awards
                  WHERE status = 'active'
                  ORDER BY sort_order ASC, left_pv_required ASC, id ASC"
@@ -273,20 +312,27 @@ json_out([
                 $aid = (int) $row['id'];
                 $needL = (int) $row['left_pv_required'];
                 $needR = (int) $row['right_pv_required'];
+                $needLesser = (int) ($row['lesser_leg_pv_required'] ?? min($needL, $needR));
                 $earned = isset($granted[$aid]);
+                $progLesser = $needLesser > 0 ? min(100, (int) floor(($lesserMonthly / $needLesser) * 100)) : 100;
                 $out[] = [
                     'id' => $aid,
                     'title' => (string) $row['title'],
                     'description' => (string) ($row['description'] ?? ''),
                     'leftPvRequired' => $needL,
                     'rightPvRequired' => $needR,
+                    'lesserLegPvRequired' => $needLesser,
+                    'rewardType' => (string) ($row['reward_type'] ?? 'cash'),
+                    'rewardValue' => round((float) ($row['reward_value'] ?? $row['cash_amount'] ?? 0), 2),
                     'cashAmount' => round((float) $row['cash_amount'], 2),
                     'materialPrize' => (string) ($row['material_prize'] ?? ''),
                     'imageUrl' => award_image_public_url($row['image_path'] ?? ''),
                     'earned' => $earned,
+                    'approvalStatus' => $earned ? (string) ($granted[$aid]['approval_status'] ?? 'pending') : null,
                     'grantedAt' => $earned ? (string) ($granted[$aid]['granted_at'] ?? '') : null,
-                    'progressLeft' => $needL > 0 ? min(100, (int) floor(($cumLeft / $needL) * 100)) : 100,
-                    'progressRight' => $needR > 0 ? min(100, (int) floor(($cumRight / $needR) * 100)) : 100,
+                    'progressLesser' => $progLesser,
+                    'progressLeft' => $hasMonthly ? $progLesser : ($needL > 0 ? min(100, (int) floor(($cumLeft / $needL) * 100)) : 100),
+                    'progressRight' => $hasMonthly ? $progLesser : ($needR > 0 ? min(100, (int) floor(($cumRight / $needR) * 100)) : 100),
                 ];
             }
         } catch (Throwable $e) {

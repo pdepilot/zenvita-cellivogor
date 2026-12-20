@@ -26,9 +26,9 @@ if ($_SERVER['REQUEST_METHOD'] === 'POST') {
 }
 
 // GET preview
-$pairPv = (int) setting('pair_pv', '60');
+$pairPv = (int) setting('pair_pv', '40');
 if ($pairPv <= 0) {
-    $pairPv = 60;
+    $pairPv = 40;
 }
 
 $rows = $pdo->query(

@@ -2,6 +2,10 @@ CREATE DATABASE IF NOT EXISTS zenvita_phase1b_test CHARACTER SET utf8mb4 COLLATE
 USE zenvita_phase1b_test;
 
 SET FOREIGN_KEY_CHECKS = 0;
+DROP TABLE IF EXISTS compensation_audit_log;
+DROP TABLE IF EXISTS unilevel_purchases;
+DROP TABLE IF EXISTS celebration_bonuses;
+DROP TABLE IF EXISTS monthly_pv_ledger;
 DROP TABLE IF EXISTS order_notifications;
 DROP TABLE IF EXISTS orders;
 DROP TABLE IF EXISTS products;
@@ -31,7 +35,15 @@ CREATE TABLE packages (
   direct_bonus DECIMAL(12,2) NOT NULL DEFAULT 0,
   daily_pairs INT UNSIGNED NOT NULL DEFAULT 0,
   pair_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
-  daily_cap DECIMAL(12,2) NOT NULL DEFAULT 0
+  daily_cap DECIMAL(12,2) NOT NULL DEFAULT 0,
+  matching_percent DECIMAL(5,2) NOT NULL DEFAULT 0,
+  indirect_max_generation TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  unilevel_rate DECIMAL(5,2) NOT NULL DEFAULT 0,
+  unilevel_personal_rate DECIMAL(5,2) NOT NULL DEFAULT 0,
+  unilevel_generations TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  unilevel_config_status ENUM('confirmed','pending_confirmation') NOT NULL DEFAULT 'confirmed',
+  unilevel_generation_values TEXT NULL,
+  is_active TINYINT(1) NOT NULL DEFAULT 1
 );
 
 CREATE TABLE users (
@@ -82,11 +94,14 @@ CREATE TABLE pv_awards (
   id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   title VARCHAR(120) NOT NULL,
   description TEXT NOT NULL,
-  left_pv_required INT UNSIGNED NOT NULL DEFAULT 0,
-  right_pv_required INT UNSIGNED NOT NULL DEFAULT 0,
   cash_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
+  reward_type ENUM('cash','physical') NOT NULL DEFAULT 'cash',
+  reward_value DECIMAL(14,2) NOT NULL DEFAULT 0,
   material_prize TEXT NOT NULL,
   image_path VARCHAR(255) NULL,
+  left_pv_required INT UNSIGNED NOT NULL DEFAULT 0,
+  right_pv_required INT UNSIGNED NOT NULL DEFAULT 0,
+  lesser_leg_pv_required INT UNSIGNED NOT NULL DEFAULT 0,
   sort_order INT NOT NULL DEFAULT 0,
   status ENUM('active','inactive') NOT NULL DEFAULT 'active',
   created_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
@@ -98,12 +113,72 @@ CREATE TABLE pv_award_grants (
   id INT UNSIGNED NOT NULL AUTO_INCREMENT PRIMARY KEY,
   award_id INT UNSIGNED NOT NULL,
   user_id INT UNSIGNED NOT NULL,
+  period_ym CHAR(7) NOT NULL DEFAULT '',
+  qualifying_pv INT UNSIGNED NOT NULL DEFAULT 0,
+  reward_type ENUM('cash','physical') NOT NULL DEFAULT 'cash',
+  reward_value DECIMAL(14,2) NOT NULL DEFAULT 0,
   cash_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
   material_prize TEXT NOT NULL,
+  approval_status ENUM('pending','approved','delivered','paid') NOT NULL DEFAULT 'pending',
+  approved_by INT UNSIGNED NULL,
+  approved_at DATETIME NULL,
+  delivered_at DATETIME NULL,
+  paid_at DATETIME NULL,
+  notes VARCHAR(255) NULL,
   granted_at DATETIME NOT NULL DEFAULT CURRENT_TIMESTAMP,
-  UNIQUE KEY uq_pv_award_grants_award_user (award_id, user_id),
+  UNIQUE KEY uq_pv_award_grants_award_user_period (award_id, user_id, period_ym),
   KEY idx_pv_award_grants_user (user_id),
   KEY idx_pv_award_grants_granted (granted_at)
+);
+
+CREATE TABLE monthly_pv_ledger (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  user_id INT UNSIGNED NOT NULL,
+  period_ym CHAR(7) NOT NULL,
+  left_pv INT UNSIGNED NOT NULL DEFAULT 0,
+  right_pv INT UNSIGNED NOT NULL DEFAULT 0,
+  updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_monthly_pv_user_period (user_id, period_ym)
+);
+
+CREATE TABLE celebration_bonuses (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  award_grant_id INT UNSIGNED NOT NULL,
+  award_id INT UNSIGNED NOT NULL,
+  qualifier_user_id INT UNSIGNED NOT NULL,
+  recipient_user_id INT UNSIGNED NOT NULL,
+  generation TINYINT UNSIGNED NOT NULL,
+  percent DECIMAL(5,2) NOT NULL,
+  amount DECIMAL(14,2) NOT NULL,
+  status ENUM('Pending','Approved','Paid') NOT NULL DEFAULT 'Approved',
+  reference VARCHAR(60) NOT NULL UNIQUE,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  UNIQUE KEY uq_celeb_grant_gen (award_grant_id, generation)
+);
+
+CREATE TABLE unilevel_purchases (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  user_id INT UNSIGNED NOT NULL,
+  payer_user_id INT UNSIGNED NOT NULL,
+  order_id INT UNSIGNED NULL,
+  total_pv INT UNSIGNED NOT NULL,
+  binary_pv INT UNSIGNED NOT NULL DEFAULT 0,
+  unilevel_pv INT UNSIGNED NOT NULL DEFAULT 0,
+  amount DECIMAL(12,2) NOT NULL DEFAULT 0,
+  purchase_type ENUM('repurchase','reorder','autoship','reactivation') NOT NULL DEFAULT 'repurchase',
+  request_key VARCHAR(80) NULL UNIQUE,
+  status ENUM('Approved','Pending') NOT NULL DEFAULT 'Approved',
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE compensation_audit_log (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  admin_user_id INT UNSIGNED NOT NULL,
+  action_type VARCHAR(60) NOT NULL,
+  target_key VARCHAR(80) NOT NULL,
+  before_json TEXT NULL,
+  after_json TEXT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
 );
 
 CREATE TABLE settings (

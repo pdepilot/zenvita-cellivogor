@@ -76,9 +76,11 @@
           <article class="point-card right"><span>Remaining Right Points</span><strong id="statRight">…</strong><small>PV</small></article>
           <article class="soft-card"><span>Overall Downlines</span><strong id="statTeam">…</strong><a href="network">Click here for more details</a></article>
         </section>
-        <section class="office-cards" aria-label="Cumulative PV">
+        <section class="office-cards" aria-label="Cumulative and Monthly PV">
           <article class="point-card left"><span>Cumulative Left PV</span><strong id="statCumLeft">…</strong><small>Lifetime</small></article>
           <article class="point-card right"><span>Cumulative Right PV</span><strong id="statCumRight">…</strong><small>Lifetime</small></article>
+          <article class="soft-card"><span>Monthly Lesser-Leg PV</span><strong id="statMonthlyLesserPv">…</strong><small id="statMonthlyPeriod">This month</small></article>
+          <article class="soft-card"><span>Daily Binary Pairing</span><strong id="statDailyBinary">…</strong><small><span id="statDailyPairs">0</span> pairs today</small></article>
         </section>
         <section class="wallet-row mb-3">
           <article class="wallet-card">
@@ -118,13 +120,18 @@
           <article class="rank-card">
             <strong>Account package</strong>
             <div>Current package</div>
-            <div class="rank-name" data-user-package>Vision</div>
-            <div>Remaining PV is after pairing. Cumulative PV is lifetime volume toward awards.</div>
+            <div class="rank-name" data-user-package>Crystal</div>
+            <div class="small mt-1"><span id="statPackagePrice">…</span> · <span id="statPackagePv">…</span> PV</div>
+            <div>Remaining PV is after 40 PV pairing. Monthly lesser-leg PV resets each calendar month for awards.</div>
           </article>
           <article class="soft-card">
             <span>Direct referrals</span><strong id="sumDirect">…</strong>
+            <span>Indirect referrals</span><strong id="sumIndirectDash">…</strong>
             <span>Pairing</span><strong id="sumPairing">…</strong>
             <span>Upgrade</span><strong id="sumUpgrade">…</strong>
+            <span>Unilevel</span><strong id="sumUnilevel">…</strong>
+            <span>Personal repurchase</span><strong id="sumPersonalRepurchase">…</strong>
+            <span>Celebration bonus</span><strong id="sumCelebration">…</strong>
           </article>
         </section>
         <section class="panel mb-3">

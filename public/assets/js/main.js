@@ -2,11 +2,15 @@
   "use strict";
 
   var PACKAGES = {
-    vision: { key: "vision", name: "Vision", price: 150000, bottles: 8, pv: 150, bonus: 45000, matches: 45, perMatch: 1440, dailyMax: 64800 },
-    silver: { key: "silver", name: "Silver", price: 300000, bottles: 16, pv: 300, bonus: 90000, matches: 60, perMatch: 1800, dailyMax: 108000 },
-    gold: { key: "gold", name: "Gold", price: 600000, bottles: 32, pv: 600, bonus: 180000, matches: 70, perMatch: 2160, dailyMax: 151200 },
-    diamond: { key: "diamond", name: "Diamond", price: 900000, bottles: 48, pv: 900, bonus: 270000, matches: 100, perMatch: 2520, dailyMax: 252000 },
-    platinum: { key: "platinum", name: "Platinum", price: 1200000, bottles: 64, pv: 1200, bonus: 360000, matches: 120, perMatch: 2880, dailyMax: 345600 }
+    crystal: { key: "crystal", name: "Crystal", price: 20000, bottles: 1, pv: 15, bonus: 2700, matches: 10, perMatch: 1200, dailyMax: 12000 },
+    emerald: { key: "emerald", name: "Emerald", price: 40000, bottles: 2, pv: 30, bonus: 5400, matches: 20, perMatch: 1440, dailyMax: 28800 },
+    luxury: { key: "luxury", name: "Luxury", price: 80000, bottles: 4, pv: 60, bonus: 10800, matches: 40, perMatch: 1680, dailyMax: 67200 },
+    leadership: { key: "leadership", name: "Leadership", price: 160000, bottles: 8, pv: 120, bonus: 21600, matches: 50, perMatch: 1920, dailyMax: 96000 },
+    visionary: { key: "visionary", name: "Visionary", price: 300000, bottles: 15, pv: 225, bonus: 40500, matches: 70, perMatch: 2400, dailyMax: 168000 },
+    imperial: { key: "imperial", name: "Imperial", price: 600000, bottles: 30, pv: 459, bonus: 82620, matches: 85, perMatch: 2640, dailyMax: 224400 },
+    gold_growth: { key: "gold_growth", name: "Gold/Growth", price: 900000, bottles: 45, pv: 675, bonus: 121500, matches: 100, perMatch: 2880, dailyMax: 288000 },
+    outstanding: { key: "outstanding", name: "Outstanding", price: 1200000, bottles: 60, pv: 900, bonus: 162000, matches: 120, perMatch: 3120, dailyMax: 374400 },
+    royal: { key: "royal", name: "Royal", price: 1500000, bottles: 75, pv: 1125, bonus: 202500, matches: 140, perMatch: 3600, dailyMax: 504000 }
   };
 
   function formatNaira(value) {
@@ -514,7 +518,7 @@
     if (!canvas || typeof Chart === "undefined") {
       return;
     }
-    var items = [PACKAGES.vision, PACKAGES.silver, PACKAGES.gold, PACKAGES.diamond, PACKAGES.platinum];
+    var items = Object.keys(PACKAGES).map(function (k) { return PACKAGES[k]; });
     new Chart(canvas, {
       type: "bar",
       data: {

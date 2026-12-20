@@ -51,8 +51,10 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
 
     $grants = [];
     try {
+        $hasMonthly = has_monthly_awards_schema($pdo);
+        $extraSelect = $hasMonthly ? ', g.period_ym, g.qualifying_pv, g.reward_type, g.reward_value, g.approval_status, g.delivered_at, g.paid_at' : '';
         $rows = $pdo->query(
-            "SELECT g.id, g.award_id, g.user_id, g.cash_amount, g.material_prize, g.granted_at,
+            "SELECT g.id, g.award_id, g.user_id, g.cash_amount, g.material_prize, g.granted_at{$extraSelect},
                     a.title AS award_title,
                     u.username, u.member_code, u.first_name, u.last_name
              FROM pv_award_grants g
@@ -70,8 +72,15 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
                 'userId' => (int) $row['user_id'],
                 'member' => $name !== '' ? $name : (string) ($row['username'] ?? ''),
                 'memberCode' => (string) ($row['member_code'] ?? ''),
+                'periodYm' => (string) ($row['period_ym'] ?? ''),
+                'qualifyingPv' => (int) ($row['qualifying_pv'] ?? 0),
+                'rewardType' => (string) ($row['reward_type'] ?? 'cash'),
+                'rewardValue' => round((float) ($row['reward_value'] ?? $row['cash_amount'] ?? 0), 2),
                 'cashAmount' => round((float) $row['cash_amount'], 2),
                 'materialPrize' => (string) ($row['material_prize'] ?? ''),
+                'approvalStatus' => (string) ($row['approval_status'] ?? 'pending'),
+                'deliveredAt' => (string) ($row['delivered_at'] ?? ''),
+                'paidAt' => (string) ($row['paid_at'] ?? ''),
                 'grantedAt' => (string) ($row['granted_at'] ?? ''),
             ];
         }
@@ -108,6 +117,80 @@ if ($body === [] && !empty($_POST)) {
     $body = $_POST;
 }
 $action = strtolower(trim((string) ($body['action'] ?? 'save')));
+
+if ($action === 'update_grant_status') {
+    if (!has_monthly_awards_schema($pdo)) {
+        json_out(['ok' => false, 'error' => 'Monthly awards schema has not been migrated yet.'], 503);
+    }
+    $grantId = (int) ($body['grantId'] ?? 0);
+    $newStatus = strtolower(trim((string) ($body['approvalStatus'] ?? '')));
+    $notes = trim((string) ($body['notes'] ?? ''));
+    if ($grantId < 1 || !in_array($newStatus, ['approved', 'delivered', 'paid'], true)) {
+        json_out(['ok' => false, 'error' => 'Choose a valid grant and status (approved, delivered, or paid).'], 422);
+    }
+
+    $pdo->beginTransaction();
+    try {
+        $gStmt = $pdo->prepare('SELECT * FROM pv_award_grants WHERE id = ? LIMIT 1 FOR UPDATE');
+        $gStmt->execute([$grantId]);
+        $grant = $gStmt->fetch(PDO::FETCH_ASSOC);
+        if (!$grant) {
+            $pdo->rollBack();
+            json_out(['ok' => false, 'error' => 'Award grant not found.'], 404);
+        }
+        $prevStatus = (string) ($grant['approval_status'] ?? 'pending');
+        $rType = (string) ($grant['reward_type'] ?? 'cash');
+
+        if ($newStatus === 'paid' && $rType === 'physical') {
+            $pdo->rollBack();
+            json_out(['ok' => false, 'error' => 'Physical rewards cannot be paid as cash. Mark them as approved or delivered instead.'], 422);
+        }
+        if ($prevStatus === 'paid') {
+            $pdo->rollBack();
+            json_out(['ok' => false, 'error' => 'This cash award has already been paid.'], 422);
+        }
+
+        if ($newStatus === 'approved') {
+            $pdo->prepare("UPDATE pv_award_grants SET approval_status = 'approved', approved_by = ?, approved_at = NOW(), notes = ? WHERE id = ?")
+                ->execute([(int) $admin['id'], $notes !== '' ? $notes : null, $grantId]);
+        } elseif ($newStatus === 'delivered') {
+            $pdo->prepare("UPDATE pv_award_grants SET approval_status = 'delivered', approved_by = COALESCE(approved_by, ?), approved_at = COALESCE(approved_at, NOW()), delivered_at = NOW(), notes = ? WHERE id = ?")
+                ->execute([(int) $admin['id'], $notes !== '' ? $notes : null, $grantId]);
+        } elseif ($newStatus === 'paid') {
+            $cashVal = round((float) ($grant['cash_amount'] > 0 ? $grant['cash_amount'] : $grant['reward_value']), 2);
+            $userId = (int) $grant['user_id'];
+            if ($cashVal > 0) {
+                $wLock = $pdo->prepare('SELECT user_id FROM wallets WHERE user_id = ? FOR UPDATE');
+                $wLock->execute([$userId]);
+                if (!$wLock->fetch(PDO::FETCH_ASSOC)) {
+                    throw new RuntimeException('AWARD_WALLET_MISSING');
+                }
+                $pdo->prepare('UPDATE wallets SET available_balance = available_balance + ? WHERE user_id = ?')
+                    ->execute([$cashVal, $userId]);
+                $pdo->prepare(
+                    "INSERT INTO commissions (user_id, source_label, commission_type, package_name, pv, amount, status, earned_on)
+                     VALUES (?, ?, 'Award', ?, 0, ?, 'Paid', CURDATE())"
+                )->execute([$userId, 'Wealth Award #' . (int) $grant['award_id'], 'Wealth Award', $cashVal]);
+                $ref = sprintf('ZGV-AWD-PAY-%d-%d', $grantId, $userId);
+                $pdo->prepare(
+                    "INSERT INTO transactions (user_id, reference, tx_type, description, amount, status, tx_date)
+                     VALUES (?, ?, 'Commission', ?, ?, 'Paid', CURDATE())"
+                )->execute([$userId, $ref, 'Wealth award cash payout #' . $grantId, $cashVal]);
+            }
+            $pdo->prepare("UPDATE pv_award_grants SET approval_status = 'paid', approved_by = COALESCE(approved_by, ?), approved_at = COALESCE(approved_at, NOW()), paid_at = NOW(), notes = ? WHERE id = ?")
+                ->execute([(int) $admin['id'], $notes !== '' ? $notes : null, $grantId]);
+        }
+
+        log_compensation_audit($pdo, (int) $admin['id'], 'award_grant.status', (string) $grantId, ['approval_status' => $prevStatus], ['approval_status' => $newStatus, 'notes' => $notes]);
+        $pdo->commit();
+        json_out(['ok' => true, 'grantId' => $grantId, 'approvalStatus' => $newStatus]);
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        json_out(['ok' => false, 'error' => 'Could not update award grant: ' . $e->getMessage()], 500);
+    }
+}
 
 if ($action === 'delete') {
     $id = (int) ($body['id'] ?? 0);

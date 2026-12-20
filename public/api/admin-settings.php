@@ -5,15 +5,20 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     json_out(['ok' => false, 'error' => 'Use POST.'], 405);
 }
 
-require_user('admin');
+$admin = require_user('admin');
 ensure_smtp_settings();
 $body = request_body();
 $values = [
     'site_name' => trim((string) ($body['siteName'] ?? 'Cellvigor Biorevive LTD')),
     'currency' => trim((string) ($body['currency'] ?? 'NGN')),
     'support_email' => trim((string) ($body['supportEmail'] ?? '')),
+    'pv_exchange_rate' => (string) max(1, (float) ($body['pvExchangeRate'] ?? setting('pv_exchange_rate', '600'))),
     'direct_rate' => (string) max(0, (float) ($body['directRate'] ?? 30)),
-    'pair_pv' => (string) max(0, (int) ($body['pairPv'] ?? 60)),
+    'pair_pv' => (string) max(0, (int) ($body['pairPv'] ?? 40)),
+    'unilevel_binary_pv_percent' => (string) max(0, min(100, (float) ($body['unilevelBinaryPvPercent'] ?? setting('unilevel_binary_pv_percent', '20')))),
+    'unilevel_pool_pv_percent' => (string) max(0, min(100, (float) ($body['unilevelPoolPvPercent'] ?? setting('unilevel_pool_pv_percent', '80')))),
+    'celebration_direct_percent' => (string) max(0, (float) ($body['celebrationDirectPercent'] ?? setting('celebration_direct_percent', '10'))),
+    'celebration_second_gen_percent' => (string) max(0, (float) ($body['celebrationSecondGenPercent'] ?? setting('celebration_second_gen_percent', '5'))),
     'min_withdrawal' => (string) max(0, (float) ($body['minWithdrawal'] ?? 1000)),
     'store_sales_target' => (string) max(1, (float) ($body['storeSalesTarget'] ?? 3000000)),
     'store_sales_bonus' => (string) max(0, (float) ($body['storeSalesBonus'] ?? 0)),
@@ -54,5 +59,14 @@ $stmt = db()->prepare(
 foreach ($values as $key => $value) {
     $stmt->execute([$key, $value]);
 }
+log_compensation_audit(db(), (int) $admin['id'], 'settings.update', 'compensation_settings', null, [
+    'pv_exchange_rate' => $values['pv_exchange_rate'],
+    'direct_rate' => $values['direct_rate'],
+    'pair_pv' => $values['pair_pv'],
+    'unilevel_binary_pv_percent' => $values['unilevel_binary_pv_percent'],
+    'unilevel_pool_pv_percent' => $values['unilevel_pool_pv_percent'],
+    'celebration_direct_percent' => $values['celebration_direct_percent'],
+    'celebration_second_gen_percent' => $values['celebration_second_gen_percent'],
+]);
 
 json_out(['ok' => true, 'smtpConfigured' => smtp_is_configured()]);

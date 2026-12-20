@@ -144,7 +144,14 @@ foreach ($txRows as $row) {
 }
 
 ensure_package_description_column($pdo);
-$packageRows = $pdo->query('SELECT code, name, description, price, bottles, pv, direct_bonus, daily_pairs, pair_amount, daily_cap FROM packages ORDER BY price')->fetchAll();
+$hasCompCols = has_package_comp_columns($pdo);
+$packageRows = $pdo->query(
+    $hasCompCols
+        ? 'SELECT code, name, description, price, bottles, pv, direct_bonus, matching_percent, daily_pairs, pair_amount, daily_cap,
+                  indirect_max_generation, unilevel_rate, unilevel_personal_rate, unilevel_generations, unilevel_config_status, unilevel_generation_values
+           FROM packages WHERE is_active = 1 ORDER BY price'
+        : 'SELECT code, name, description, price, bottles, pv, direct_bonus, daily_pairs, pair_amount, daily_cap FROM packages ORDER BY price'
+)->fetchAll();
 $packages = [];
 foreach ($packageRows as $row) {
     $price = (float) $row['price'];
@@ -155,11 +162,18 @@ foreach ($packageRows as $row) {
         'price' => $price,
         'pv' => (int) $row['pv'],
         'bottles' => (int) $row['bottles'],
-        'referral' => $price > 0 ? (int) round(((float) $row['direct_bonus'] / $price) * 100) : 0,
+        'referral' => (float) setting('direct_rate', '30'),
+        'matchingPercent' => (float) ($row['matching_percent'] ?? 0),
         'pairing' => (float) $row['pair_amount'],
         'dailyCap' => (float) $row['daily_cap'],
         'matches' => (int) $row['daily_pairs'],
         'bonus' => (float) $row['direct_bonus'],
+        'indirectMaxGeneration' => (int) ($row['indirect_max_generation'] ?? 0),
+        'unilevelRate' => (float) ($row['unilevel_rate'] ?? 0),
+        'unilevelPersonalRate' => (float) ($row['unilevel_personal_rate'] ?? 0),
+        'unilevelGenerations' => (int) ($row['unilevel_generations'] ?? 0),
+        'unilevelConfigStatus' => (string) ($row['unilevel_config_status'] ?? 'confirmed'),
+        'unilevelGenerationValues' => !empty($row['unilevel_generation_values']) ? json_decode((string) $row['unilevel_generation_values'], true) : null,
     ];
 }
 
@@ -208,8 +222,13 @@ json_out([
             'siteName' => setting('site_name', 'Cellvigor Biorevive LTD'),
             'currency' => setting('currency', 'NGN'),
             'supportEmail' => setting('support_email', ''),
+            'pvExchangeRate' => setting('pv_exchange_rate', '600'),
             'directRate' => setting('direct_rate', '30'),
-            'pairPv' => setting('pair_pv', '60'),
+            'pairPv' => setting('pair_pv', '40'),
+            'unilevelBinaryPvPercent' => setting('unilevel_binary_pv_percent', '20'),
+            'unilevelPoolPvPercent' => setting('unilevel_pool_pv_percent', '80'),
+            'celebrationDirectPercent' => setting('celebration_direct_percent', '10'),
+            'celebrationSecondGenPercent' => setting('celebration_second_gen_percent', '5'),
             'binaryQualification' => setting('binary_qualification', '1') === '1',
             'minWithdrawal' => setting('min_withdrawal', '1000'),
             'storeSalesTarget' => setting('store_sales_target', '3000000'),
@@ -282,5 +301,43 @@ json_out([
             'activeCount' => $active,
             'recentGrants' => $recent,
         ];
+    })(),
+    'celebrationBonuses' => (static function () use ($pdo): array {
+        try {
+            if (!$pdo->query("SHOW TABLES LIKE 'celebration_bonuses'")->fetchColumn()) {
+                return [];
+            }
+            return $pdo->query(
+                "SELECT c.id, c.award_grant_id, c.generation, c.percent, c.amount, c.status, c.reference, c.created_at,
+                        a.title AS award_title,
+                        q.member_code AS qualifier_code, q.username AS qualifier_username,
+                        r.member_code AS recipient_code, r.username AS recipient_username
+                 FROM celebration_bonuses c
+                 LEFT JOIN pv_awards a ON a.id = c.award_id
+                 LEFT JOIN users q ON q.id = c.qualifier_user_id
+                 LEFT JOIN users r ON r.id = c.recipient_user_id
+                 ORDER BY c.id DESC
+                 LIMIT 40"
+            )->fetchAll(PDO::FETCH_ASSOC);
+        } catch (Throwable $e) {
+            return [];
+        }
+    })(),
+    'compensationAuditLog' => (static function () use ($pdo): array {
+        try {
+            if (!$pdo->query("SHOW TABLES LIKE 'compensation_audit_log'")->fetchColumn()) {
+                return [];
+            }
+            return $pdo->query(
+                "SELECT l.id, l.action_type, l.target_key, l.before_json, l.after_json, l.created_at,
+                        u.username AS admin_username
+                 FROM compensation_audit_log l
+                 LEFT JOIN users u ON u.id = l.admin_user_id
+                 ORDER BY l.id DESC
+                 LIMIT 40"
+            )->fetchAll(PDO::FETCH_ASSOC);
+        } catch (Throwable $e) {
+            return [];
+        }
     })(),
 ]);

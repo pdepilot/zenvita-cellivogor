@@ -1894,7 +1894,11 @@ function registration_apply_sponsor_rewards(
 ): void {
     add_leg_pv($pdo, (int) $parentId, (string) $binarySide, (int) $packageRow['pv']);
     process_upline_pairing($pdo, (int) $parentId);
-    $bonus = (float) $packageRow['direct_bonus'];
+    $pv = (int) ($packageRow['pv'] ?? 0);
+    $directRate = (float) setting('direct_rate', '30');
+    $bonus = $pv > 0
+        ? decimal_calc_pv_bonus($pv, pv_exchange_rate(), $directRate)
+        : (float) ($packageRow['direct_bonus'] ?? 0);
     $label = trim($first . ' ' . $last);
 
     // Lock sponsor wallet before any commission/transaction writes (caller owns the txn).
@@ -1933,13 +1937,21 @@ function registration_apply_sponsor_rewards(
 function registration_pay_indirect(PDO $pdo, int $newUserId, string $newName, int $sponsorId, array $packageRow): void
 {
     $rates = indirect_generation_rates();
+    $pv = (int) ($packageRow['pv'] ?? 0);
+    $pvRate = pv_exchange_rate();
+    $hasMaxGenCol = has_package_comp_columns($pdo);
     $upline = $pdo->prepare('SELECT sponsor_id FROM users WHERE id = ?');
-    $status = $pdo->prepare('SELECT status FROM users WHERE id = ?');
+    $status = $pdo->prepare(
+        $hasMaxGenCol
+            ? 'SELECT u.status, COALESCE(p.indirect_max_generation, 6) AS max_gen FROM users u LEFT JOIN packages p ON p.id = u.package_id WHERE u.id = ?'
+            : 'SELECT status, 6 AS max_gen FROM users WHERE id = ?'
+    );
     $walletLock = $pdo->prepare('SELECT user_id, available_balance FROM wallets WHERE user_id = ? FOR UPDATE');
     $walletUpd = $pdo->prepare('UPDATE wallets SET available_balance = available_balance + ? WHERE user_id = ?');
     $current = $sponsorId;
     $paidAncestors = [];
     foreach ($rates as $index => $rate) {
+        $genNumber = $index + 2;
         $upline->execute([$current]);
         $ancestorId = (int) $upline->fetchColumn();
         if ($ancestorId < 1) {
@@ -1950,9 +1962,11 @@ function registration_pay_indirect(PDO $pdo, int $newUserId, string $newName, in
             continue;
         }
         $status->execute([$ancestorId]);
-        $ancestorStatus = (string) $status->fetchColumn();
-        $amount = round(((float) $packageRow['price']) * ((float) $rate) / 100, 2);
-        if ($ancestorStatus !== 'suspended' && $amount > 0) {
+        $ancRow = $status->fetch(PDO::FETCH_ASSOC);
+        $ancestorStatus = (string) ($ancRow['status'] ?? '');
+        $maxGen = (int) ($ancRow['max_gen'] ?? 0);
+        $amount = decimal_calc_pv_bonus($pv, $pvRate, (float) $rate);
+        if ($ancestorStatus !== 'suspended' && $genNumber <= $maxGen && $amount > 0) {
             $walletLock->execute([$ancestorId]);
             $walletRow = $walletLock->fetch(PDO::FETCH_ASSOC);
             if (!$walletRow) {
@@ -1962,10 +1976,10 @@ function registration_pay_indirect(PDO $pdo, int $newUserId, string $newName, in
             $pdo->prepare(
                 'INSERT INTO commissions (user_id, source_label, commission_type, package_name, pv, amount, status, earned_on)
                  VALUES (?, ?, \'Indirect Referral\', ?, ?, ?, \'Approved\', CURDATE())'
-            )->execute([$ancestorId, $newName, $packageRow['name'], (int) $packageRow['pv'], $amount]);
+            )->execute([$ancestorId, $newName, $packageRow['name'], $pv, $amount]);
             $reference = sprintf(
                 'ZGV-I%d-%05d-%05d-%s',
-                $index + 1,
+                $genNumber,
                 $newUserId,
                 $ancestorId,
                 strtoupper(bin2hex(random_bytes(4)))
@@ -1973,7 +1987,7 @@ function registration_pay_indirect(PDO $pdo, int $newUserId, string $newName, in
             $pdo->prepare(
                 'INSERT INTO transactions (user_id, reference, tx_type, description, amount, status, tx_date)
                  VALUES (?, ?, \'Commission\', ?, ?, \'Approved\', CURDATE())'
-            )->execute([$ancestorId, $reference, 'Indirect referral gen ' . ($index + 1), $amount]);
+            )->execute([$ancestorId, $reference, 'Indirect referral gen ' . $genNumber, $amount]);
             $walletUpd->execute([$amount, $ancestorId]);
             if ($walletUpd->rowCount() !== 1) {
                 throw new RuntimeException('INDIRECT_WALLET_UPDATE_FAILED');
@@ -2042,7 +2056,7 @@ function award_rank_options(): array
  */
 function indirect_generation_rates(): array
 {
-    return [2, 1, 1, 0.5, 0.5, 0.5];
+    return [2, 1, 1, 0.5, 0.5];
 }
 
 /**
@@ -2556,7 +2570,7 @@ function store_sales_bonus_summary(int $storeId, int $ownerUserId, ?PDO $pdo = n
  */
 function eagle_lands_package_codes(): array
 {
-    return ['vision', 'silver', 'gold', 'diamond', 'platinum'];
+    return ['vision', 'silver', 'gold', 'diamond', 'platinum', 'visionary', 'imperial', 'gold_growth', 'outstanding', 'royal'];
 }
 
 function package_uses_eagle_lands_split(?array $user = null): bool
@@ -2689,9 +2703,9 @@ function is_binary_qualified(PDO $pdo, int $userId): bool
 
 function settle_binary_pairing(PDO $pdo, int $userId): ?array
 {
-    $pairPv = (int) setting('pair_pv', '60');
+    $pairPv = (int) setting('pair_pv', '40');
     if ($pairPv <= 0) {
-        $pairPv = 60;
+        $pairPv = 40;
     }
 
     $stmt = $pdo->prepare(
@@ -2699,7 +2713,7 @@ function settle_binary_pairing(PDO $pdo, int $userId): ?array
                 p.name AS package_name, p.pair_amount, p.daily_pairs, p.daily_cap
          FROM users u
          LEFT JOIN packages p ON p.id = u.package_id
-         WHERE u.id = ? AND u.role = \'member\''
+         WHERE u.id = ? AND u.role = \'member\' FOR UPDATE'
     );
     $stmt->execute([$userId]);
     $user = $stmt->fetch();
@@ -2831,6 +2845,7 @@ if (!function_exists('add_leg_pv')) {
             } else {
                 $updateRight->execute([$pv, $pv, $current]);
             }
+            record_monthly_leg_pv($pdo, (int) $current, $leg, $pv);
             $touched[(int) $current] = true;
             $parent->execute([$current]);
             $row = $parent->fetch();
@@ -2855,6 +2870,9 @@ if (!function_exists('add_leg_pv')) {
  */
 function evaluate_pv_awards(PDO $pdo, int $userId): array
 {
+    if (has_monthly_awards_schema($pdo)) {
+        return evaluate_monthly_wealth_awards($pdo, $userId);
+    }
     if ($userId < 1) {
         return [];
     }
@@ -3347,10 +3365,11 @@ function process_member_package_upgrade(PDO $pdo, array $actorUser, string $targ
             process_upline_pairing($pdo, (int) $beneficiary['parent_id']);
         }
 
-        if (!empty($beneficiary['sponsor_id'])) {
+        if (!empty($beneficiary['sponsor_id']) && $pvDiff > 0) {
             $sponsorId = (int) $beneficiary['sponsor_id'];
             $directRate = (float) setting('direct_rate', '30');
-            $upgradeBonus = round($priceDiff * ($directRate / 100), 2);
+            $pvRate = pv_exchange_rate();
+            $upgradeBonus = decimal_calc_pv_bonus($pvDiff, $pvRate, $directRate);
             $memberName = trim($beneficiary['first_name'] . ' ' . $beneficiary['last_name']);
 
             if ($upgradeBonus > 0) {
@@ -3377,43 +3396,57 @@ function process_member_package_upgrade(PDO $pdo, array $actorUser, string $targ
             }
 
             $indirectRates = indirect_generation_rates();
+            $hasMaxGenCol = has_package_comp_columns($pdo);
             $uplineStmt = $pdo->prepare('SELECT sponsor_id FROM users WHERE id = ?');
-            $statusStmt = $pdo->prepare('SELECT status FROM users WHERE id = ?');
+            $statusStmt = $pdo->prepare(
+                $hasMaxGenCol
+                    ? 'SELECT u.status, COALESCE(p.indirect_max_generation, 6) AS max_gen FROM users u LEFT JOIN packages p ON p.id = u.package_id WHERE u.id = ?'
+                    : 'SELECT status, 6 AS max_gen FROM users WHERE id = ?'
+            );
             $currSponsor = $sponsorId;
+            $paidAncestors = [];
 
             foreach ($indirectRates as $idx => $rate) {
+                $genNumber = $idx + 2;
                 $uplineStmt->execute([$currSponsor]);
                 $ancestorId = (int) $uplineStmt->fetchColumn();
                 if ($ancestorId < 1) {
                     break;
                 }
+                if (isset($paidAncestors[$ancestorId])) {
+                    $currSponsor = $ancestorId;
+                    continue;
+                }
                 $statusStmt->execute([$ancestorId]);
-                $ancestorStatus = (string) $statusStmt->fetchColumn();
-                $indBonus = round($priceDiff * ($rate / 100), 2);
+                $ancRow = $statusStmt->fetch(PDO::FETCH_ASSOC);
+                $ancestorStatus = (string) ($ancRow['status'] ?? '');
+                $maxGen = (int) ($ancRow['max_gen'] ?? 0);
+                $indBonus = decimal_calc_pv_bonus($pvDiff, $pvRate, (float) $rate);
 
-                if ($ancestorStatus !== 'suspended' && $indBonus > 0) {
+                if ($ancestorStatus !== 'suspended' && $genNumber <= $maxGen && $indBonus > 0) {
                     $pdo->prepare(
                         'INSERT INTO commissions (user_id, source_label, commission_type, package_name, pv, amount, status, earned_on)
                          VALUES (?, ?, \'Indirect Referral\', ?, ?, ?, \'Approved\', CURDATE())'
                     )->execute([$ancestorId, $memberName, $targetPkg['name'], $pvDiff, $indBonus]);
 
                     $indRef = $upgradeId !== null
-                        ? sprintf('ZGV-U%d-%05d-%05d-%d', $idx + 1, $beneficiaryId, $ancestorId, $upgradeId)
-                        : sprintf('ZGV-U%d-%05d-%05d', $idx + 1, $beneficiaryId, $ancestorId);
+                        ? sprintf('ZGV-U%d-%05d-%05d-%d', $genNumber, $beneficiaryId, $ancestorId, $upgradeId)
+                        : sprintf('ZGV-U%d-%05d-%05d', $genNumber, $beneficiaryId, $ancestorId);
                     if ($hasAudit) {
                         $pdo->prepare(
                             'INSERT INTO transactions (user_id, payer_user_id, beneficiary_user_id, upgrade_id, reference, tx_type, description, amount, status, tx_date)
                              VALUES (?, NULL, ?, ?, ?, \'Commission\', ?, ?, \'Approved\', CURDATE())'
-                        )->execute([$ancestorId, $ancestorId, $upgradeId, $indRef, "Indirect upgrade bonus ({$targetPkg['name']})", $indBonus]);
+                        )->execute([$ancestorId, $ancestorId, $upgradeId, $indRef, "Indirect upgrade bonus gen {$genNumber} ({$targetPkg['name']})", $indBonus]);
                     } else {
                         $pdo->prepare(
                             'INSERT INTO transactions (user_id, reference, tx_type, description, amount, status, tx_date)
                              VALUES (?, ?, \'Commission\', ?, ?, \'Approved\', CURDATE())'
-                        )->execute([$ancestorId, $indRef, "Indirect upgrade bonus ({$targetPkg['name']})", $indBonus]);
+                        )->execute([$ancestorId, $indRef, "Indirect upgrade bonus gen {$genNumber} ({$targetPkg['name']})", $indBonus]);
                     }
 
                     $pdo->prepare('UPDATE wallets SET available_balance = available_balance + ? WHERE user_id = ?')
                         ->execute([$indBonus, $ancestorId]);
+                    $paidAncestors[$ancestorId] = true;
                 }
                 $currSponsor = $ancestorId;
             }

@@ -11,9 +11,17 @@ CREATE TABLE IF NOT EXISTS packages (
   bottles INT UNSIGNED NOT NULL,
   pv INT UNSIGNED NOT NULL,
   direct_bonus DECIMAL(12,2) NOT NULL,
+  matching_percent DECIMAL(5,2) NOT NULL DEFAULT 0,
   daily_pairs INT UNSIGNED NOT NULL,
   pair_amount DECIMAL(12,2) NOT NULL,
-  daily_cap DECIMAL(12,2) NOT NULL
+  daily_cap DECIMAL(12,2) NOT NULL,
+  indirect_max_generation TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  unilevel_rate DECIMAL(5,2) NOT NULL DEFAULT 0,
+  unilevel_personal_rate DECIMAL(5,2) NOT NULL DEFAULT 0,
+  unilevel_generations TINYINT UNSIGNED NOT NULL DEFAULT 0,
+  unilevel_config_status ENUM('confirmed','pending_confirmation') NOT NULL DEFAULT 'confirmed',
+  unilevel_generation_values TEXT NULL,
+  is_active TINYINT(1) NOT NULL DEFAULT 1
 );
 
 CREATE TABLE IF NOT EXISTS users (
@@ -117,12 +125,16 @@ CREATE TABLE IF NOT EXISTS withdrawals (
   CONSTRAINT fk_withdrawals_user FOREIGN KEY (user_id) REFERENCES users(id)
 );
 
-INSERT INTO packages (code, name, price, bottles, pv, direct_bonus, daily_pairs, pair_amount, daily_cap) VALUES
-('vision', 'Vision', 150000, 8, 150, 45000, 45, 1440, 64800),
-('silver', 'Silver', 300000, 16, 300, 90000, 60, 1800, 108000),
-('gold', 'Gold', 600000, 32, 600, 180000, 70, 2160, 151200),
-('diamond', 'Diamond', 900000, 48, 900, 270000, 100, 2520, 252000),
-('platinum', 'Platinum', 1200000, 64, 1200, 360000, 120, 2880, 345600);
+INSERT INTO packages (code, name, description, price, bottles, pv, direct_bonus, matching_percent, daily_pairs, pair_amount, daily_cap, indirect_max_generation, unilevel_rate, unilevel_personal_rate, unilevel_generations, unilevel_config_status, unilevel_generation_values, is_active) VALUES
+('crystal', 'Crystal', '1 Big Bottle', 20000, 1, 15, 2700, 5.00, 10, 1200, 12000, 0, 5.00, 0.00, 3, 'confirmed', NULL, 1),
+('emerald', 'Emerald', '2 Big Bottles', 40000, 2, 30, 5400, 6.00, 20, 1440, 28800, 2, 6.00, 0.00, 4, 'confirmed', NULL, 1),
+('luxury', 'Luxury', '4 Big Bottles', 80000, 4, 60, 10800, 7.00, 40, 1680, 67200, 3, 7.00, 0.00, 5, 'confirmed', NULL, 1),
+('leadership', 'Leadership', '8 Big Bottles', 160000, 8, 120, 21600, 8.00, 50, 1920, 96000, 4, 8.00, 0.00, 6, 'confirmed', NULL, 1),
+('visionary', 'Visionary', '15 Big Bottles', 300000, 15, 225, 40500, 10.00, 70, 2400, 168000, 6, 9.00, 0.00, 7, 'confirmed', NULL, 1),
+('imperial', 'Imperial', '30 Big Bottles', 600000, 30, 459, 82620, 11.00, 85, 2640, 224400, 6, 10.00, 0.00, 8, 'confirmed', NULL, 1),
+('gold_growth', 'Gold/Growth', '45 Big Bottles', 900000, 45, 675, 121500, 12.00, 100, 2880, 288000, 6, 11.00, 0.00, 9, 'pending_confirmation', '[6,4,4,3,3,2,2,2,2]', 1),
+('outstanding', 'Outstanding', '60 Big Bottles', 1200000, 60, 900, 162000, 13.00, 120, 3120, 374400, 6, 12.00, 0.00, 0, 'pending_confirmation', NULL, 1),
+('royal', 'Royal', '75 Big Bottles', 1500000, 75, 1125, 202500, 15.00, 140, 3600, 504000, 6, 30.00, 15.00, 10, 'confirmed', NULL, 1);
 
 INSERT INTO users (id, member_code, username, email, phone, password_hash, first_name, last_name, role, package_id, sponsor_id, parent_id, binary_side, status, personal_pv, left_pv, right_pv, city, country, bank_name, account_name, account_number) VALUES
 (1, NULL, 'admin', 'admin@example.com', NULL, '$2y$10$X6T4yk.3e8Tokhuu3XGVJOV1V6AYrMXImGP5IImtOhSikEYKFkBpS', 'Admin', '', 'admin', NULL, NULL, NULL, NULL, 'active', 0, 0, 0, '', '', '', '', '');

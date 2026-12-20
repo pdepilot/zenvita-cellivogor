@@ -149,8 +149,7 @@ m_assert('7. No deduction from Secondary wallet on failed upgrade', abs($secBalA
 // 4, 5, 7, 10, 11. Fund Primary Account and upgrade Secondary Account (Vision -> Silver, diff = 150,000)
 $pdo->prepare('UPDATE wallets SET available_balance = 200000 WHERE user_id = ?')->execute([(int) $u1['id']]);
 $sponsorBalBefore = (float) $pdo->query("SELECT available_balance FROM wallets WHERE user_id = " . (int) $u1['id'])->fetchColumn(); // u1 is also u2's sponsor!
-// Actually let's set rootmember as sponsor of u2? No, u1 IS u2's sponsor, so u1 pays 150,000 and earns 30% of 150,000 = 45,000!
-// Let's check: 200,000 - 150,000 + 45,000 = 95,000! That tests BOTH deduction and sponsor commission!
+// u1 IS u2's sponsor, so u1 pays 150,000 and earns 150 PV * 600 * 30% = 27,000 -> 200,000 - 150,000 + 27,000 = 77,000!
 $upgRes = process_member_package_upgrade($pdo, $u2, 'silver', 'upg-idemp-1');
 $u1After = $pdo->query("SELECT package_id FROM users WHERE id = " . (int) $u1['id'])->fetchColumn();
 $u2After = $pdo->query("SELECT package_id FROM users WHERE id = " . (int) $u2['id'])->fetchColumn();
@@ -161,13 +160,13 @@ $txUpgRow = $pdo->query("SELECT * FROM transactions WHERE upgrade_id = " . (int)
 
 m_assert('4. Secondary upgrade succeeds using Primary wallet', $upgRes['ok'] && (int) $upgRes['payerUserId'] === (int) $u1['id'] && (int) $upgRes['beneficiaryUserId'] === (int) $u2['id']);
 m_assert('5. Secondary upgraded to Silver while Primary stays Vision', (int) $u2After === 2 && (int) $u1After === 1);
-m_assert('7b. Secondary wallet untouched (400k), Primary debited 150k + sponsor bonus 45k = 95k', abs($u2BalAfter - 400000.0) < 0.01 && abs($u1BalAfter - 95000.0) < 0.01);
+m_assert('7b. Secondary wallet untouched (400k), Primary debited 150k + sponsor bonus 27k = 77k', abs($u2BalAfter - 400000.0) < 0.01 && abs($u1BalAfter - 77000.0) < 0.01);
 m_assert('6-audit. Upgrade & transaction audit trail distinguishes payer vs beneficiary', $upgRow && (int) $upgRow['payer_user_id'] === (int) $u1['id'] && (int) $upgRow['beneficiary_user_id'] === (int) $u2['id'] && $txUpgRow && (int) $txUpgRow['payer_user_id'] === (int) $u1['id'] && (int) $txUpgRow['beneficiary_user_id'] === (int) $u2['id']);
 
 // 11a. Repeated upgrade request with same requestKey does not duplicate deduction
 $upgRepeat = process_member_package_upgrade($pdo, $u2, 'gold', 'upg-idemp-1');
 $u1BalRepeat = (float) $pdo->query("SELECT available_balance FROM wallets WHERE user_id = " . (int) $u1['id'])->fetchColumn();
-m_assert('11a. Repeated upgrade requestKey is idempotent', !empty($upgRepeat['idempotent']) && abs($u1BalRepeat - 95000.0) < 0.01);
+m_assert('11a. Repeated upgrade requestKey is idempotent', !empty($upgRepeat['idempotent']) && abs($u1BalRepeat - 77000.0) < 0.01);
 
 // 8. Secondary Account withdrawal: belongs to Secondary, deducts from Primary
 $u2Fresh = $pdo->query("SELECT u.*, p.code AS package_code FROM users u LEFT JOIN packages p ON p.id = u.package_id WHERE u.id = " . (int) $u2['id'])->fetch();
@@ -175,13 +174,13 @@ $wdRes = process_member_withdrawal($pdo, $u2Fresh, 10000.0, 'First Bank', 'Famil
 $wdRow = $pdo->query("SELECT * FROM withdrawals WHERE id = " . (int) $wdRes['withdrawalId'])->fetch();
 $u1BalAfterWd = (float) $pdo->query("SELECT available_balance FROM wallets WHERE user_id = " . (int) $u1['id'])->fetchColumn();
 $u2BalAfterWd = (float) $pdo->query("SELECT available_balance FROM wallets WHERE user_id = " . (int) $u2['id'])->fetchColumn();
-// 40% cash = 10,000 -> total = 25,000 (10k cash + 15k reserve). 95,000 - 25,000 = 70,000.
-m_assert('8. Secondary withdrawal belongs to Secondary, deducts from Primary', $wdRow && (int) $wdRow['user_id'] === (int) $u2['id'] && (int) $wdRow['payer_user_id'] === (int) $u1['id'] && abs($u1BalAfterWd - 70000.0) < 0.01 && abs($u2BalAfterWd - 400000.0) < 0.01);
+// 40% cash = 10,000 -> total = 25,000 (10k cash + 15k reserve). 77,000 - 25,000 = 52,000.
+m_assert('8. Secondary withdrawal belongs to Secondary, deducts from Primary', $wdRow && (int) $wdRow['user_id'] === (int) $u2['id'] && (int) $wdRow['payer_user_id'] === (int) $u1['id'] && abs($u1BalAfterWd - 52000.0) < 0.01 && abs($u2BalAfterWd - 400000.0) < 0.01);
 
 // 11b. Repeated withdrawal requestKey does not duplicate deduction
 $wdRepeat = process_member_withdrawal($pdo, $u2Fresh, 10000.0, 'First Bank', 'Family Two', '0123456789', 'wd-idemp-1', true);
 $u1BalWdRepeat = (float) $pdo->query("SELECT available_balance FROM wallets WHERE user_id = " . (int) $u1['id'])->fetchColumn();
-m_assert('11b. Repeated withdrawal requestKey is idempotent', !empty($wdRepeat['idempotent']) && abs($u1BalWdRepeat - 70000.0) < 0.01);
+m_assert('11b. Repeated withdrawal requestKey is idempotent', !empty($wdRepeat['idempotent']) && abs($u1BalWdRepeat - 52000.0) < 0.01);
 
 // 9. Unrelated account untouched
 $unrelBal = (float) $pdo->query("SELECT available_balance FROM wallets WHERE user_id = " . (int) $unrelated['userId'])->fetchColumn();
@@ -228,7 +227,7 @@ $r2 = json_decode(trim($out2), true) ?: [];
 $successCount = (!empty($r1['ok']) ? 1 : 0) + (!empty($r2['ok']) ? 1 : 0);
 $finalPrimaryBal = (float) $pdo->query("SELECT available_balance FROM wallets WHERE user_id = " . (int) $u1['id'])->fetchColumn();
 
-$expectedBal = !empty($r1['ok']) ? 55000.0 : 10000.0;
+$expectedBal = !empty($r1['ok']) ? 37000.0 : 10000.0;
 m_assert('12. Concurrent upgrades cannot overspend Primary wallet', $successCount === 1 && $finalPrimaryBal >= 0 && abs($finalPrimaryBal - $expectedBal) < 0.01, "wins=$successCount, bal=$finalPrimaryBal");
 
 echo PHP_EOL . "Total failed: $failed" . PHP_EOL;

@@ -8,6 +8,7 @@
 define('BASE_PATH', dirname(__DIR__));
 
 require_once BASE_PATH . '/app/Support/helpers.php';
+require_once BASE_PATH . '/app/Support/compensation.php';
 
 return [
     'base_path' => BASE_PATH,
