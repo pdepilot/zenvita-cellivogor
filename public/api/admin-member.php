@@ -24,7 +24,7 @@ if (!in_array($status, ['active', 'inactive', 'suspended'], true)) {
 $pdo = db();
 ensure_award_rank_schema($pdo);
 
-$member = $pdo->prepare('SELECT id, parent_id FROM users WHERE member_code = ? AND role = \'member\'');
+$member = $pdo->prepare('SELECT id, parent_id, email FROM users WHERE member_code = ? AND role = \'member\'');
 $member->execute([$code]);
 $memberRow = $member->fetch();
 if (!$memberRow) {
@@ -37,12 +37,6 @@ $package->execute([$packageName]);
 $packageRow = $package->fetch();
 if (!$packageRow) {
     json_out(['ok' => false, 'error' => 'Choose a package from the list.'], 422);
-}
-
-$taken = $pdo->prepare('SELECT id FROM users WHERE email = ? AND id <> ?');
-$taken->execute([$email, $userId]);
-if ($taken->fetch()) {
-    json_out(['ok' => false, 'error' => 'That email is already used by another account.'], 422);
 }
 
 $parts = preg_split('/\s+/', $name, 2);
@@ -69,10 +63,23 @@ if (!empty($memberRow['parent_id'])) {
 }
 $awardRank = award_rank_for_generation($generation);
 
-$pdo->prepare(
-    'UPDATE users
-     SET first_name = ?, last_name = ?, email = ?, phone = ?, package_id = ?, personal_pv = ?, award_rank = ?, status = ?
-     WHERE id = ?'
-)->execute([$first, $last, $email, $phone, $packageRow['id'], $packageRow['pv'], $awardRank, $status, $userId]);
+$pdo->beginTransaction();
+try {
+    $pdo->prepare(
+        'UPDATE users
+         SET first_name = ?, last_name = ?, email = ?, phone = ?, package_id = ?, personal_pv = ?, award_rank = ?, status = ?
+         WHERE id = ?'
+    )->execute([$first, $last, $email, $phone, $packageRow['id'], $packageRow['pv'], $awardRank, $status, $userId]);
+    sync_primary_on_email_change($pdo, $userId, (string) ($memberRow['email'] ?? ''), $email);
+    if (!empty($body['makePrimary'])) {
+        set_primary_account_for_email($pdo, $userId);
+    }
+    $pdo->commit();
+} catch (Throwable $e) {
+    if ($pdo->inTransaction()) {
+        $pdo->rollBack();
+    }
+    json_out(['ok' => false, 'error' => 'Member could not be updated.'], 500);
+}
 
 json_out(['ok' => true, 'awardRank' => $awardRank, 'generation' => $generation]);

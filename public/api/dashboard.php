@@ -24,11 +24,22 @@ $tree = member_tree((int) $user['id']);
 $team = [];
 flatten_team($tree, $team);
 
+$payerUser = $user;
+$primaryMissing = false;
+try {
+    $payerUser = resolve_primary_account($pdo, $user, false);
+} catch (RuntimeException $e) {
+    if ($e->getMessage() === 'PRIMARY_ACCOUNT_MISSING') {
+        $primaryMissing = true;
+    }
+}
+$payerId = (int) $payerUser['id'];
+
 $wallet = $pdo->prepare('SELECT available_balance, eagle_lands_balance FROM wallets WHERE user_id = ?');
-$wallet->execute([$user['id']]);
+$wallet->execute([$payerId]);
 $walletRow = $wallet->fetch() ?: ['available_balance' => 0, 'eagle_lands_balance' => 0];
-$available = (float) ($walletRow['available_balance'] ?? 0);
-$eagleLands = (float) ($walletRow['eagle_lands_balance'] ?? 0);
+$available = $primaryMissing ? 0.0 : (float) ($walletRow['available_balance'] ?? 0);
+$eagleLands = $primaryMissing ? 0.0 : (float) ($walletRow['eagle_lands_balance'] ?? 0);
 $policy = withdrawal_policy($user);
 $withdrawable = round($available * ((float) $policy['cashPercent'] / 100), 2);
 $reservedHeld = !empty($policy['eagleLandsSplit'])
@@ -58,21 +69,55 @@ foreach ($recent as $row) {
     ];
 }
 
-$tx = $pdo->prepare(
-    'SELECT tx_date, reference, tx_type, description, amount, status
-     FROM transactions WHERE user_id = ? ORDER BY tx_date DESC, id DESC'
-);
-$tx->execute([$user['id']]);
-$transactions = [];
-foreach ($tx as $row) {
-    $transactions[] = [
-        'date' => date('d M Y', strtotime($row['tx_date'])),
-        'id' => $row['reference'],
-        'type' => $row['tx_type'],
-        'description' => $row['description'],
-        'amount' => (float) $row['amount'],
-        'status' => $row['status'],
-    ];
+$hasAudit = has_audit_trail_columns($pdo);
+if ($hasAudit) {
+    $tx = $pdo->prepare(
+        'SELECT t.tx_date, t.created_at, t.reference, t.tx_type, t.description, t.amount, t.status,
+                t.payer_user_id, t.beneficiary_user_id, t.withdrawal_id, t.upgrade_id,
+                pu.member_code AS payer_member_code,
+                bu.member_code AS beneficiary_member_code
+         FROM transactions t
+         LEFT JOIN users pu ON pu.id = t.payer_user_id
+         LEFT JOIN users bu ON bu.id = t.beneficiary_user_id
+         WHERE t.user_id = ? OR t.payer_user_id = ? OR t.beneficiary_user_id = ?
+         ORDER BY t.tx_date DESC, t.id DESC'
+    );
+    $tx->execute([$user['id'], $user['id'], $user['id']]);
+    $transactions = [];
+    foreach ($tx as $row) {
+        $transactions[] = [
+            'date' => date('d M Y', strtotime($row['tx_date'])),
+            'createdAt' => $row['created_at'] ?? $row['tx_date'],
+            'id' => $row['reference'],
+            'type' => $row['tx_type'],
+            'description' => $row['description'],
+            'amount' => (float) $row['amount'],
+            'status' => $row['status'],
+            'payerUserId' => $row['payer_user_id'] ? (int) $row['payer_user_id'] : null,
+            'payerMemberCode' => $row['payer_member_code'] ?? null,
+            'beneficiaryUserId' => $row['beneficiary_user_id'] ? (int) $row['beneficiary_user_id'] : null,
+            'beneficiaryMemberCode' => $row['beneficiary_member_code'] ?? null,
+            'withdrawalId' => $row['withdrawal_id'] ? (int) $row['withdrawal_id'] : null,
+            'upgradeId' => $row['upgrade_id'] ? (int) $row['upgrade_id'] : null,
+        ];
+    }
+} else {
+    $tx = $pdo->prepare(
+        'SELECT tx_date, reference, tx_type, description, amount, status
+         FROM transactions WHERE user_id = ? ORDER BY tx_date DESC, id DESC'
+    );
+    $tx->execute([$user['id']]);
+    $transactions = [];
+    foreach ($tx as $row) {
+        $transactions[] = [
+            'date' => date('d M Y', strtotime($row['tx_date'])),
+            'id' => $row['reference'],
+            'type' => $row['tx_type'],
+            'description' => $row['description'],
+            'amount' => (float) $row['amount'],
+            'status' => $row['status'],
+        ];
+    }
 }
 
 $wd = $pdo->prepare(
@@ -161,10 +206,18 @@ foreach ($packageRows as $row) {
 
 $freshUser = current_user() ?: $user;
 $awardRank = trim((string) ($freshUser['award_rank'] ?? '')) ?: 'Member';
+$linkedAccounts = linked_accounts_for_email($pdo, (string) ($freshUser['email'] ?? ''));
 
 json_out([
     'ok' => true,
     'user' => $freshUser,
+    'primaryAccount' => [
+        'isPrimary' => ((int) ($freshUser['id'] ?? 0) === $payerId) && !$primaryMissing,
+        'primaryUserId' => $primaryMissing ? null : $payerId,
+        'primaryMemberCode' => $primaryMissing ? null : ($payerUser['member_code'] ?? null),
+        'primaryUsername' => $primaryMissing ? null : ($payerUser['username'] ?? null),
+    ],
+    'linkedAccounts' => $linkedAccounts,
     'award_rank' => $awardRank,
     'available' => $available,
     'withdrawable' => $withdrawable,

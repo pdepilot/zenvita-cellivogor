@@ -16,13 +16,16 @@ if ($identity === '' || strlen($password) < 8) {
     json_out(['ok' => false, 'error' => 'Enter your username and a password of at least 8 characters.'], 422);
 }
 
-$stmt = db()->prepare(
-    'SELECT id, password_hash, role, status, email, username, first_name, last_name, member_code
+$pdo = db();
+$orderPrimary = has_multi_account_schema($pdo) ? 'is_primary DESC, ' : '';
+$stmt = $pdo->prepare(
+    "SELECT id, password_hash, role, status, email, username, first_name, last_name, member_code
      FROM users
      WHERE username = ? OR email = ? OR phone = ?
-     LIMIT 1'
+     ORDER BY (username = ?) DESC, {$orderPrimary}id ASC
+     LIMIT 1"
 );
-$stmt->execute([$identity, $identity, $identity]);
+$stmt->execute([$identity, $identity, $identity, $identity]);
 $user = $stmt->fetch();
 
 if (!$user || !password_verify($password, $user['password_hash'])) {

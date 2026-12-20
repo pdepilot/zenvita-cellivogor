@@ -1052,6 +1052,53 @@
     paint();
   }
 
+  function initLinkedAccounts() {
+    var mount = document.getElementById("linkedAccountsMount");
+    if (!mount) {
+      return;
+    }
+    var list = window.__zenvitaLinkedAccounts || [];
+    if (!list.length) {
+      mount.innerHTML = '<p class="mb-0 text-muted">No linked accounts found for this email.</p>';
+      return;
+    }
+    mount.innerHTML = '<div class="table-wrap"><table class="data"><thead><tr><th>Member ID</th><th>Username</th><th>Package</th><th>Role</th><th>Status</th><th>Action</th></tr></thead><tbody>'
+      + list.map(function (acc) {
+        var isPrimary = Number(acc.is_primary) === 1;
+        var badge = isPrimary ? '<span class="badge bg-success">Primary Wallet</span>' : '<span class="badge bg-secondary">Secondary</span>';
+        var btn = isPrimary
+          ? '<span class="text-muted small">Active payer</span>'
+          : '<button type="button" class="btn btn-soft btn-sm" data-set-primary="' + Number(acc.id) + '">Make Primary</button>';
+        return '<tr><td>' + Z.escapeHtml(acc.member_code || '') + '</td><td>' + Z.escapeHtml(acc.username || '') + '</td><td>' + Z.escapeHtml(acc.package_name || '—') + '</td><td>' + badge + '</td><td>' + Z.escapeHtml(acc.status || '') + '</td><td>' + btn + '</td></tr>';
+      }).join('')
+      + '</tbody></table></div>';
+    mount.querySelectorAll('[data-set-primary]').forEach(function (btn) {
+      btn.addEventListener('click', function () {
+        var targetId = Number(btn.getAttribute('data-set-primary'));
+        btn.disabled = true;
+        fetch('../api/primary-account.php', {
+          method: 'POST',
+          credentials: 'same-origin',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ targetUserId: targetId })
+        }).then(function (res) {
+          return res.json();
+        }).then(function (data) {
+          if (!data || !data.ok) {
+            btn.disabled = false;
+            Z.showToast((data && data.error) || 'Could not update Primary Account.', 'error');
+            return;
+          }
+          Z.showToast('Primary Account updated to ' + (data.primaryAccount && data.primaryAccount.memberCode ? data.primaryAccount.memberCode : 'selected account') + '.');
+          window.setTimeout(function () { window.location.reload(); }, 600);
+        }).catch(function () {
+          btn.disabled = false;
+          Z.showToast('Could not reach the server.', 'error');
+        });
+      });
+    });
+  }
+
   function initProfile() {
     var form = document.getElementById("profileForm");
     if (!form) {
@@ -1074,6 +1121,7 @@
     form.bank.value = bank.bank;
     form.accountName.value = bank.accountName;
     form.accountNumber.value = bank.accountNumber;
+    initLinkedAccounts();
     var editing = false;
     function setEditing(state) {
       editing = state;
@@ -1259,6 +1307,8 @@
   function applyPayload(payload) {
     window.__zenvitaServer = true;
     window.__zenvitaUser = payload.user;
+    window.__zenvitaPrimaryAccount = payload.primaryAccount || null;
+    window.__zenvitaLinkedAccounts = payload.linkedAccounts || [];
     window.__zenvitaAwardRank = payload.award_rank
       || (payload.user && (payload.user.award_rank || payload.user.awardRank))
       || "Member";

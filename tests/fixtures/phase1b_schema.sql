@@ -9,6 +9,8 @@ DROP TABLE IF EXISTS stores;
 DROP TABLE IF EXISTS registration_payments;
 DROP TABLE IF EXISTS pv_award_grants;
 DROP TABLE IF EXISTS pv_awards;
+DROP TABLE IF EXISTS package_upgrades;
+DROP TABLE IF EXISTS withdrawals;
 DROP TABLE IF EXISTS transactions;
 DROP TABLE IF EXISTS commissions;
 DROP TABLE IF EXISTS pairs;
@@ -36,7 +38,9 @@ CREATE TABLE users (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   member_code VARCHAR(20) NULL UNIQUE,
   username VARCHAR(60) NOT NULL UNIQUE,
-  email VARCHAR(120) NULL UNIQUE,
+  email VARCHAR(120) NULL,
+  is_primary TINYINT(1) NOT NULL DEFAULT 0,
+  primary_email VARCHAR(120) NULL,
   phone VARCHAR(30) NULL,
   password_hash VARCHAR(255) NOT NULL,
   first_name VARCHAR(80) NOT NULL,
@@ -62,7 +66,9 @@ CREATE TABLE users (
   CONSTRAINT fk_t_users_package FOREIGN KEY (package_id) REFERENCES packages(id),
   CONSTRAINT fk_t_users_sponsor FOREIGN KEY (sponsor_id) REFERENCES users(id),
   CONSTRAINT fk_t_users_parent FOREIGN KEY (parent_id) REFERENCES users(id),
-  UNIQUE KEY uq_users_parent_side (parent_id, binary_side)
+  UNIQUE KEY uq_users_parent_side (parent_id, binary_side),
+  KEY idx_users_email (email),
+  UNIQUE KEY uq_users_primary_email (primary_email)
 );
 
 CREATE TABLE wallets (
@@ -189,12 +195,44 @@ CREATE TABLE commissions (
 CREATE TABLE transactions (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   user_id INT UNSIGNED NOT NULL,
+  payer_user_id INT UNSIGNED NULL,
+  beneficiary_user_id INT UNSIGNED NULL,
+  withdrawal_id INT UNSIGNED NULL,
+  upgrade_id INT UNSIGNED NULL,
   reference VARCHAR(40) NOT NULL UNIQUE,
   tx_type VARCHAR(40) NOT NULL,
   description VARCHAR(180) NOT NULL,
   amount DECIMAL(12,2) NOT NULL,
   status ENUM('Pending','Approved','Paid','Rejected') NOT NULL DEFAULT 'Pending',
-  tx_date DATE NOT NULL
+  tx_date DATE NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE package_upgrades (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  beneficiary_user_id INT UNSIGNED NOT NULL,
+  payer_user_id INT UNSIGNED NOT NULL,
+  from_package_id INT UNSIGNED NULL,
+  to_package_id INT UNSIGNED NOT NULL,
+  amount DECIMAL(12,2) NOT NULL,
+  pv_added INT UNSIGNED NOT NULL DEFAULT 0,
+  request_key VARCHAR(80) NULL UNIQUE,
+  status ENUM('Pending','Approved','Rejected') NOT NULL DEFAULT 'Approved',
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+);
+
+CREATE TABLE withdrawals (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  user_id INT UNSIGNED NOT NULL,
+  payer_user_id INT UNSIGNED NULL,
+  amount DECIMAL(12,2) NOT NULL,
+  reserved_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
+  bank_name VARCHAR(80) NOT NULL,
+  account_number VARCHAR(30) NOT NULL,
+  account_name VARCHAR(120) NOT NULL,
+  status ENUM('Pending','Approved','Paid','Rejected') NOT NULL DEFAULT 'Pending',
+  request_key VARCHAR(80) NULL UNIQUE,
+  requested_on DATE NOT NULL
 );
 
 INSERT INTO packages (id, code, name, price, bottles, pv, direct_bonus, daily_pairs, pair_amount, daily_cap) VALUES
@@ -205,11 +243,11 @@ INSERT INTO settings (setting_key, setting_value) VALUES
 ('binary_qualification', '0'),
 ('site_name', 'Cellvigor Biorevive LTD');
 
-INSERT INTO users (id, member_code, username, email, phone, password_hash, first_name, last_name, role, package_id, sponsor_id, parent_id, binary_side, status)
+INSERT INTO users (id, member_code, username, email, is_primary, primary_email, phone, password_hash, first_name, last_name, role, package_id, sponsor_id, parent_id, binary_side, status)
 VALUES
-(1, 'ZGV00001', 'rootmember', 'root@example.test', '08000000001', '$2y$10$abcdefghijklmnopqrstuuABCDEFGHIJKLMNOPQRSTUV', 'Root', 'Member', 'member', 1, NULL, NULL, NULL, 'active'),
-(2, 'ZGV00002', 'adminuser', 'admin@example.test', '08000000002', '$2y$10$abcdefghijklmnopqrstuuABCDEFGHIJKLMNOPQRSTUV', 'Admin', 'User', 'admin', NULL, NULL, NULL, NULL, 'active'),
-(3, 'ZGV00003', 'storeuser', 'store@example.test', '08000000003', '$2y$10$abcdefghijklmnopqrstuuABCDEFGHIJKLMNOPQRSTUV', 'Store', 'User', 'store', NULL, NULL, NULL, NULL, 'active');
+(1, 'ZGV00001', 'rootmember', 'root@example.test', 1, 'root@example.test', '08000000001', '$2y$10$abcdefghijklmnopqrstuuABCDEFGHIJKLMNOPQRSTUV', 'Root', 'Member', 'member', 1, NULL, NULL, NULL, 'active'),
+(2, 'ZGV00002', 'adminuser', 'admin@example.test', 0, NULL, '08000000002', '$2y$10$abcdefghijklmnopqrstuuABCDEFGHIJKLMNOPQRSTUV', 'Admin', 'User', 'admin', NULL, NULL, NULL, NULL, 'active'),
+(3, 'ZGV00003', 'storeuser', 'store@example.test', 0, NULL, '08000000003', '$2y$10$abcdefghijklmnopqrstuuABCDEFGHIJKLMNOPQRSTUV', 'Store', 'User', 'store', NULL, NULL, NULL, NULL, 'active');
 
 INSERT INTO wallets (user_id, available_balance) VALUES (1, 0), (2, 0), (3, 0);
 

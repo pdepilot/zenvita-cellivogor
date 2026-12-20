@@ -31,11 +31,6 @@ if (paystack_secret_key() === '' || paystack_public_key() === '') {
 }
 
 $pdo = db();
-$emailTaken = $pdo->prepare('SELECT id FROM users WHERE email = ? LIMIT 1');
-$emailTaken->execute([$email]);
-if ($emailTaken->fetch()) {
-    json_out(['ok' => false, 'error' => 'That email already has an account. Sign in instead.'], 422);
-}
 
 $sponsor = $pdo->prepare("SELECT id, status FROM users WHERE (username = ? OR member_code = ?) AND role = 'member' LIMIT 1");
 $sponsor->execute([$sponsorHint, $sponsorHint]);

@@ -114,8 +114,8 @@ try {
         if ($dupKey === 'username' || str_contains($dupKey, 'username')) {
             json_out(['ok' => false, 'error' => 'That username is already used.'], 422);
         }
-        if ($dupKey === 'email' || str_contains($dupKey, 'email')) {
-            json_out(['ok' => false, 'error' => 'That email is already used.'], 422);
+        if ($dupKey === 'uq_users_primary_email' || str_contains($dupKey, 'primary_email')) {
+            json_out(['ok' => false, 'error' => 'Primary account designation conflicted. Please try again.'], 409);
         }
         if ($dupKey === 'member_code' || str_contains($dupKey, 'member_code')) {
             json_out(['ok' => false, 'error' => 'Could not assign a member code. Please try again.'], 409);

@@ -20,7 +20,9 @@ CREATE TABLE IF NOT EXISTS users (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   member_code VARCHAR(20) NULL UNIQUE,
   username VARCHAR(60) NOT NULL UNIQUE,
-  email VARCHAR(120) NULL UNIQUE,
+  email VARCHAR(120) NULL,
+  is_primary TINYINT(1) NOT NULL DEFAULT 0,
+  primary_email VARCHAR(120) NULL,
   phone VARCHAR(30) NULL,
   password_hash VARCHAR(255) NOT NULL,
   first_name VARCHAR(80) NOT NULL,
@@ -43,7 +45,9 @@ CREATE TABLE IF NOT EXISTS users (
   created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT fk_users_package FOREIGN KEY (package_id) REFERENCES packages(id),
   CONSTRAINT fk_users_sponsor FOREIGN KEY (sponsor_id) REFERENCES users(id),
-  CONSTRAINT fk_users_parent FOREIGN KEY (parent_id) REFERENCES users(id)
+  CONSTRAINT fk_users_parent FOREIGN KEY (parent_id) REFERENCES users(id),
+  KEY idx_users_email (email),
+  UNIQUE KEY uq_users_primary_email (primary_email)
 );
 
 CREATE TABLE IF NOT EXISTS wallets (
@@ -69,24 +73,46 @@ CREATE TABLE IF NOT EXISTS commissions (
 CREATE TABLE IF NOT EXISTS transactions (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   user_id INT UNSIGNED NOT NULL,
+  payer_user_id INT UNSIGNED NULL,
+  beneficiary_user_id INT UNSIGNED NULL,
+  withdrawal_id INT UNSIGNED NULL,
+  upgrade_id INT UNSIGNED NULL,
   reference VARCHAR(40) NOT NULL UNIQUE,
   tx_type VARCHAR(40) NOT NULL,
   description VARCHAR(180) NOT NULL,
   amount DECIMAL(12,2) NOT NULL,
   status ENUM('Pending','Approved','Paid','Rejected') NOT NULL DEFAULT 'Pending',
   tx_date DATE NOT NULL,
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
   CONSTRAINT fk_transactions_user FOREIGN KEY (user_id) REFERENCES users(id)
+);
+
+CREATE TABLE IF NOT EXISTS package_upgrades (
+  id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+  beneficiary_user_id INT UNSIGNED NOT NULL,
+  payer_user_id INT UNSIGNED NOT NULL,
+  from_package_id INT UNSIGNED NULL,
+  to_package_id INT UNSIGNED NOT NULL,
+  amount DECIMAL(12,2) NOT NULL,
+  pv_added INT UNSIGNED NOT NULL DEFAULT 0,
+  request_key VARCHAR(80) NULL UNIQUE,
+  status ENUM('Pending','Approved','Rejected') NOT NULL DEFAULT 'Approved',
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  CONSTRAINT fk_upgrades_beneficiary FOREIGN KEY (beneficiary_user_id) REFERENCES users(id),
+  CONSTRAINT fk_upgrades_payer FOREIGN KEY (payer_user_id) REFERENCES users(id)
 );
 
 CREATE TABLE IF NOT EXISTS withdrawals (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   user_id INT UNSIGNED NOT NULL,
+  payer_user_id INT UNSIGNED NULL,
   amount DECIMAL(12,2) NOT NULL,
   reserved_amount DECIMAL(12,2) NOT NULL DEFAULT 0,
   bank_name VARCHAR(80) NOT NULL,
   account_number VARCHAR(30) NOT NULL,
   account_name VARCHAR(120) NOT NULL,
   status ENUM('Pending','Approved','Paid','Rejected') NOT NULL DEFAULT 'Pending',
+  request_key VARCHAR(80) NULL UNIQUE,
   requested_on DATE NOT NULL,
   CONSTRAINT fk_withdrawals_user FOREIGN KEY (user_id) REFERENCES users(id)
 );

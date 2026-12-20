@@ -30,19 +30,24 @@ if (strlen($accountNumber) !== 10) {
     json_out(['ok' => false, 'error' => 'Enter a 10-digit account number.'], 422);
 }
 
-$taken = db()->prepare('SELECT id FROM users WHERE email = ? AND id <> ? LIMIT 1');
-$taken->execute([$email, $user['id']]);
-if ($taken->fetch()) {
-    json_out(['ok' => false, 'error' => 'That email is already used by another account.'], 422);
+$pdo = db();
+$pdo->beginTransaction();
+try {
+    $stmt = $pdo->prepare(
+        'UPDATE users
+         SET first_name = ?, last_name = ?, email = ?, phone = ?, city = ?, country = ?,
+             bank_name = ?, account_name = ?, account_number = ?
+         WHERE id = ?'
+    );
+    $stmt->execute([$first, $last, $email, $phone, $city, $country, $bank, $accountName, $accountNumber, $user['id']]);
+    sync_primary_on_email_change($pdo, (int) $user['id'], (string) ($user['email'] ?? ''), $email);
+    $pdo->commit();
+} catch (Throwable $e) {
+    if ($pdo->inTransaction()) {
+        $pdo->rollBack();
+    }
+    json_out(['ok' => false, 'error' => 'Profile could not be updated.'], 500);
 }
-
-$stmt = db()->prepare(
-    'UPDATE users
-     SET first_name = ?, last_name = ?, email = ?, phone = ?, city = ?, country = ?,
-         bank_name = ?, account_name = ?, account_number = ?
-     WHERE id = ?'
-);
-$stmt->execute([$first, $last, $email, $phone, $city, $country, $bank, $accountName, $accountNumber, $user['id']]);
 
 json_out(['ok' => true, 'user' => current_user()]);
 

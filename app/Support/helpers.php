@@ -1621,11 +1621,6 @@ function process_member_registration(PDO $pdo, ?array $actor, array $input): arr
     if ($taken->fetch()) {
         throw new RuntimeException('USERNAME_TAKEN');
     }
-    $emailTaken = $pdo->prepare('SELECT id FROM users WHERE email = ? LIMIT 1');
-    $emailTaken->execute([$email]);
-    if ($emailTaken->fetch()) {
-        throw new RuntimeException('EMAIL_TAKEN');
-    }
 
     $sponsorId = null;
     $parentId = null;
@@ -1742,25 +1737,66 @@ function process_member_registration(PDO $pdo, ?array $actor, array $input): arr
             }
         }
         $awardRank = award_rank_for_generation($generation);
+        $hasMulti = has_multi_account_schema($pdo);
+        $normEmail = normalize_account_email($email);
+        $isPrimary = 0;
+        $primaryEmail = null;
+        if ($hasMulti && $normEmail !== '') {
+            $primaryCheck = $pdo->prepare(
+                "SELECT id FROM users WHERE role = 'member' AND primary_email = ? AND is_primary = 1 LIMIT 1 FOR UPDATE"
+            );
+            $primaryCheck->execute([$normEmail]);
+            if (!$primaryCheck->fetchColumn()) {
+                $isPrimary = 1;
+                $primaryEmail = $normEmail;
+            }
+        }
 
-        $pdo->prepare(
-            'INSERT INTO users (member_code, username, email, phone, password_hash, first_name, last_name, role, package_id, award_rank, sponsor_id, parent_id, binary_side, status, personal_pv, country)
-             VALUES (NULL, ?, ?, ?, ?, ?, ?, \'member\', ?, ?, ?, ?, ?, \'active\', ?, \'Nigeria\')'
-        )->execute([
-            $username,
-            $email,
-            $phone,
-            password_hash($password, PASSWORD_DEFAULT),
-            $first,
-            $last,
-            $packageRow['id'],
-            $awardRank,
-            $sponsorId,
-            $parentId,
-            $binarySide,
-            (int) $packageRow['pv'],
-        ]);
+        if ($hasMulti) {
+            $pdo->prepare(
+                'INSERT INTO users (member_code, username, email, is_primary, primary_email, phone, password_hash, first_name, last_name, role, package_id, award_rank, sponsor_id, parent_id, binary_side, status, personal_pv, country)
+                 VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, \'member\', ?, ?, ?, ?, ?, \'active\', ?, \'Nigeria\')'
+            )->execute([
+                $username,
+                $email,
+                $isPrimary,
+                $primaryEmail,
+                $phone,
+                password_hash($password, PASSWORD_DEFAULT),
+                $first,
+                $last,
+                $packageRow['id'],
+                $awardRank,
+                $sponsorId,
+                $parentId,
+                $binarySide,
+                (int) $packageRow['pv'],
+            ]);
+        } else {
+            $pdo->prepare(
+                'INSERT INTO users (member_code, username, email, phone, password_hash, first_name, last_name, role, package_id, award_rank, sponsor_id, parent_id, binary_side, status, personal_pv, country)
+                 VALUES (NULL, ?, ?, ?, ?, ?, ?, \'member\', ?, ?, ?, ?, ?, \'active\', ?, \'Nigeria\')'
+            )->execute([
+                $username,
+                $email,
+                $phone,
+                password_hash($password, PASSWORD_DEFAULT),
+                $first,
+                $last,
+                $packageRow['id'],
+                $awardRank,
+                $sponsorId,
+                $parentId,
+                $binarySide,
+                (int) $packageRow['pv'],
+            ]);
+        }
         $userId = (int) $pdo->lastInsertId();
+        if ($hasMulti && !empty($input['makePrimary']) && $isPrimary === 0 && $normEmail !== '') {
+            if (($actor['role'] ?? null) === 'admin' || (is_array($actor) && normalize_account_email($actor['email'] ?? '') === $normEmail)) {
+                set_primary_account_for_email($pdo, $userId);
+            }
+        }
         $code = 'ZGV' . str_pad((string) $userId, 5, '0', STR_PAD_LEFT);
         $pdo->prepare('UPDATE users SET member_code = ? WHERE id = ?')->execute([$code, $userId]);
         $pdo->prepare('INSERT INTO wallets (user_id, available_balance) VALUES (?, 0)')->execute([$userId]);
@@ -2101,8 +2137,12 @@ function current_user(): ?array
     }
     ensure_award_rank_schema();
     ensure_pv_awards_schema();
-    $stmt = db()->prepare(
-        'SELECT u.id, u.member_code, u.username, u.email, u.phone, u.first_name, u.last_name,
+    $pdo = db();
+    $primarySelect = has_multi_account_schema($pdo)
+        ? 'u.is_primary, u.primary_email,'
+        : '1 AS is_primary, u.email AS primary_email,';
+    $stmt = $pdo->prepare(
+        "SELECT u.id, u.member_code, u.username, u.email, $primarySelect u.phone, u.first_name, u.last_name,
                 u.role, u.status, u.personal_pv, u.left_pv, u.right_pv,
                 COALESCE(u.cumulative_left_pv, 0) AS cumulative_left_pv,
                 COALESCE(u.cumulative_right_pv, 0) AS cumulative_right_pv,
@@ -2114,7 +2154,7 @@ function current_user(): ?array
          FROM users u
          LEFT JOIN packages p ON p.id = u.package_id
          LEFT JOIN users s ON s.id = u.sponsor_id
-         WHERE u.id = ?'
+         WHERE u.id = ?"
     );
     $stmt->execute([$_SESSION['user_id']]);
     $user = $stmt->fetch();
@@ -2924,5 +2964,685 @@ if (!function_exists('pay_indirect')) {
     function pay_indirect(PDO $pdo, int $newUserId, string $newName, int $sponsorId, array $packageRow): void
     {
         registration_pay_indirect($pdo, $newUserId, $newName, $sponsorId, $packageRow);
+    }
+}
+
+function normalize_account_email(?string $email): string
+{
+    return strtolower(trim((string) $email));
+}
+
+function has_multi_account_schema(?PDO $pdo = null): bool
+{
+    static $cache = [];
+    $conn = $pdo ?: db();
+    $key = spl_object_id($conn);
+    if (array_key_exists($key, $cache)) {
+        return $cache[$key];
+    }
+    try {
+        $cols = $conn->query('SHOW COLUMNS FROM users')->fetchAll(PDO::FETCH_COLUMN);
+        $cache[$key] = in_array('is_primary', $cols, true) && in_array('primary_email', $cols, true);
+    } catch (Throwable $e) {
+        $cache[$key] = false;
+    }
+    return $cache[$key];
+}
+
+/**
+ * Resolve the Primary Account (central wallet payer) for a member account's email group.
+ * Never falls back to a Secondary Account when no Primary Account exists.
+ */
+function resolve_primary_account(PDO $pdo, array $accountUser, bool $forUpdate = false): array
+{
+    if (!has_multi_account_schema($pdo) || ($accountUser['role'] ?? 'member') !== 'member') {
+        return $accountUser;
+    }
+
+    $normEmail = normalize_account_email($accountUser['email'] ?? '');
+    if ($normEmail === '') {
+        if ((int) ($accountUser['is_primary'] ?? 0) === 1) {
+            return $accountUser;
+        }
+        throw new RuntimeException('PRIMARY_ACCOUNT_MISSING');
+    }
+
+    $lockSql = $forUpdate ? ' FOR UPDATE' : '';
+    $stmt = $pdo->prepare(
+        "SELECT id, member_code, username, email, is_primary, primary_email, status, role, package_id, first_name, last_name
+         FROM users
+         WHERE role = 'member' AND primary_email = ? AND is_primary = 1
+         LIMIT 1" . $lockSql
+    );
+    $stmt->execute([$normEmail]);
+    $primary = $stmt->fetch(PDO::FETCH_ASSOC);
+
+    if (!$primary) {
+        throw new RuntimeException('PRIMARY_ACCOUNT_MISSING');
+    }
+    if (($primary['status'] ?? '') === 'suspended') {
+        throw new RuntimeException('PRIMARY_ACCOUNT_SUSPENDED');
+    }
+    return $primary;
+}
+
+/**
+ * Explicitly designate one member account as the Primary Account for its email group.
+ */
+function set_primary_account_for_email(PDO $pdo, int $targetUserId): array
+{
+    $ownTx = !$pdo->inTransaction();
+    if ($ownTx) {
+        $pdo->beginTransaction();
+    }
+    try {
+        $stmt = $pdo->prepare(
+            'SELECT id, member_code, username, email, role, status, is_primary, primary_email
+             FROM users
+             WHERE id = ?
+             LIMIT 1 FOR UPDATE'
+        );
+        $stmt->execute([$targetUserId]);
+        $target = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$target || ($target['role'] ?? '') !== 'member') {
+            throw new RuntimeException('MEMBER_NOT_FOUND');
+        }
+        if (($target['status'] ?? '') === 'suspended') {
+            throw new RuntimeException('ACCOUNT_SUSPENDED');
+        }
+        $normEmail = normalize_account_email($target['email'] ?? '');
+        if ($normEmail === '') {
+            throw new RuntimeException('EMAIL_REQUIRED');
+        }
+
+        // Lock all accounts in this email group to prevent concurrent primary switches.
+        $groupLock = $pdo->prepare(
+            "SELECT id FROM users WHERE role = 'member' AND LOWER(TRIM(email)) = ? FOR UPDATE"
+        );
+        $groupLock->execute([$normEmail]);
+        $groupLock->fetchAll(PDO::FETCH_COLUMN);
+
+        $pdo->prepare(
+            "UPDATE users
+             SET is_primary = 0, primary_email = NULL
+             WHERE role = 'member' AND (LOWER(TRIM(email)) = ? OR primary_email = ?) AND id <> ?"
+        )->execute([$normEmail, $normEmail, $targetUserId]);
+
+        $pdo->prepare(
+            'UPDATE users SET is_primary = 1, primary_email = ? WHERE id = ?'
+        )->execute([$normEmail, $targetUserId]);
+
+        if ($ownTx) {
+            $pdo->commit();
+        }
+        $target['is_primary'] = 1;
+        $target['primary_email'] = $normEmail;
+        return $target;
+    } catch (Throwable $e) {
+        if ($ownTx && $pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+}
+
+function linked_accounts_for_email(PDO $pdo, string $email): array
+{
+    $normEmail = normalize_account_email($email);
+    if ($normEmail === '' || !has_multi_account_schema($pdo)) {
+        return [];
+    }
+    $stmt = $pdo->prepare(
+        "SELECT u.id, u.member_code, u.username, u.first_name, u.last_name, u.status, u.is_primary,
+                p.name AS package_name
+         FROM users u
+         LEFT JOIN packages p ON p.id = u.package_id
+         WHERE u.role = 'member' AND LOWER(TRIM(u.email)) = ?
+         ORDER BY u.is_primary DESC, u.id ASC"
+    );
+    $stmt->execute([$normEmail]);
+    return $stmt->fetchAll(PDO::FETCH_ASSOC);
+}
+
+function sync_primary_on_email_change(PDO $pdo, int $userId, string $oldEmail, string $newEmail): void
+{
+    if (!has_multi_account_schema($pdo)) {
+        return;
+    }
+    $oldNorm = normalize_account_email($oldEmail);
+    $newNorm = normalize_account_email($newEmail);
+    if ($newNorm === '') {
+        return;
+    }
+
+    $meStmt = $pdo->prepare('SELECT id, is_primary FROM users WHERE id = ? LIMIT 1 FOR UPDATE');
+    $meStmt->execute([$userId]);
+    $me = $meStmt->fetch(PDO::FETCH_ASSOC);
+    if (!$me) {
+        return;
+    }
+
+    $wasPrimary = (int) ($me['is_primary'] ?? 0) === 1;
+    if ($oldNorm === $newNorm) {
+        if ($wasPrimary) {
+            $pdo->prepare('UPDATE users SET primary_email = ? WHERE id = ?')->execute([$newNorm, $userId]);
+        }
+        return;
+    }
+
+    if ($wasPrimary && $oldNorm !== '') {
+        $pdo->prepare('UPDATE users SET is_primary = 0, primary_email = NULL WHERE id = ?')->execute([$userId]);
+        $nextStmt = $pdo->prepare(
+            "SELECT id FROM users
+             WHERE role = 'member' AND LOWER(TRIM(email)) = ? AND id <> ?
+             ORDER BY (status = 'active') DESC, id ASC
+             LIMIT 1 FOR UPDATE"
+        );
+        $nextStmt->execute([$oldNorm, $userId]);
+        $nextId = (int) $nextStmt->fetchColumn();
+        if ($nextId > 0) {
+            $pdo->prepare('UPDATE users SET is_primary = 1, primary_email = ? WHERE id = ?')
+                ->execute([$oldNorm, $nextId]);
+        }
+    }
+
+    $hasNewPrimary = $pdo->prepare(
+        "SELECT id FROM users WHERE role = 'member' AND primary_email = ? AND is_primary = 1 LIMIT 1 FOR UPDATE"
+    );
+    $hasNewPrimary->execute([$newNorm]);
+    if (!$hasNewPrimary->fetchColumn()) {
+        $pdo->prepare('UPDATE users SET is_primary = 1, primary_email = ? WHERE id = ?')
+            ->execute([$newNorm, $userId]);
+    } else {
+        $pdo->prepare('UPDATE users SET is_primary = 0, primary_email = NULL WHERE id = ?')
+            ->execute([$userId]);
+    }
+}
+
+function has_audit_trail_columns(PDO $pdo): bool
+{
+    static $cache = [];
+    $key = spl_object_id($pdo);
+    if (array_key_exists($key, $cache)) {
+        return $cache[$key];
+    }
+    try {
+        $txCols = $pdo->query('SHOW COLUMNS FROM transactions')->fetchAll(PDO::FETCH_COLUMN);
+        $cache[$key] = in_array('payer_user_id', $txCols, true)
+            && in_array('beneficiary_user_id', $txCols, true)
+            && in_array('withdrawal_id', $txCols, true)
+            && in_array('upgrade_id', $txCols, true);
+    } catch (Throwable $e) {
+        $cache[$key] = false;
+    }
+    return $cache[$key];
+}
+
+function has_package_upgrades_table(PDO $pdo): bool
+{
+    static $cache = [];
+    $key = spl_object_id($pdo);
+    if (array_key_exists($key, $cache)) {
+        return $cache[$key];
+    }
+    try {
+        $cache[$key] = (bool) $pdo->query("SHOW TABLES LIKE 'package_upgrades'")->fetchColumn();
+    } catch (Throwable $e) {
+        $cache[$key] = false;
+    }
+    return $cache[$key];
+}
+
+/**
+ * Upgrade a member's package while deducting the upgrade fee from their email group's Primary Account wallet.
+ */
+function process_member_package_upgrade(PDO $pdo, array $actorUser, string $targetKey, ?string $requestKey = null): array
+{
+    $targetKey = strtolower(trim($targetKey));
+    if ($targetKey === '') {
+        throw new RuntimeException('TARGET_PACKAGE_REQUIRED');
+    }
+    $requestKey = $requestKey !== null && trim($requestKey) !== '' ? substr(trim($requestKey), 0, 80) : null;
+
+    $hasAudit = has_audit_trail_columns($pdo);
+    $hasUpgradesTable = has_package_upgrades_table($pdo);
+
+    $pdo->beginTransaction();
+    try {
+        // Lock beneficiary account row to serialize concurrent upgrade requests on the same account.
+        $bStmt = $pdo->prepare(
+            'SELECT id, member_code, username, email, role, status, package_id, sponsor_id, parent_id, binary_side, first_name, last_name'
+            . (has_multi_account_schema($pdo) ? ', is_primary, primary_email' : '')
+            . ' FROM users WHERE id = ? LIMIT 1 FOR UPDATE'
+        );
+        $bStmt->execute([(int) $actorUser['id']]);
+        $beneficiary = $bStmt->fetch(PDO::FETCH_ASSOC);
+        if (!$beneficiary || ($beneficiary['role'] ?? '') !== 'member') {
+            throw new RuntimeException('MEMBER_NOT_FOUND');
+        }
+        $beneficiaryId = (int) $beneficiary['id'];
+
+        // Idempotency check on request_key.
+        if ($requestKey !== null && $hasUpgradesTable) {
+            $dupStmt = $pdo->prepare(
+                'SELECT u.id, u.payer_user_id, u.beneficiary_user_id, u.amount, u.pv_added, p.name AS package_name
+                 FROM package_upgrades u
+                 JOIN packages p ON p.id = u.to_package_id
+                 WHERE u.request_key = ?
+                 LIMIT 1'
+            );
+            $dupStmt->execute([$requestKey]);
+            $dup = $dupStmt->fetch(PDO::FETCH_ASSOC);
+            if ($dup) {
+                $wBal = $pdo->prepare('SELECT available_balance FROM wallets WHERE user_id = ?');
+                $wBal->execute([(int) $dup['payer_user_id']]);
+                $bal = (float) ($wBal->fetchColumn() ?: 0);
+                $pdo->commit();
+                return [
+                    'ok' => true,
+                    'idempotent' => true,
+                    'upgradeId' => (int) $dup['id'],
+                    'payerUserId' => (int) $dup['payer_user_id'],
+                    'beneficiaryUserId' => (int) $dup['beneficiary_user_id'],
+                    'package' => (string) $dup['package_name'],
+                    'pvAdded' => (int) $dup['pv_added'],
+                    'pricePaid' => (float) $dup['amount'],
+                    'newBalance' => $bal,
+                ];
+            }
+        }
+
+        $currStmt = $pdo->prepare('SELECT id, code, name, price, pv, direct_bonus FROM packages WHERE id = ?');
+        $currStmt->execute([$beneficiary['package_id']]);
+        $currentPkg = $currStmt->fetch(PDO::FETCH_ASSOC);
+
+        $targetStmt = $pdo->prepare(
+            'SELECT id, code, name, price, pv, direct_bonus FROM packages WHERE code = ? OR LOWER(name) = ? LIMIT 1'
+        );
+        $targetStmt->execute([$targetKey, $targetKey]);
+        $targetPkg = $targetStmt->fetch(PDO::FETCH_ASSOC);
+        if (!$targetPkg) {
+            throw new RuntimeException('TARGET_PACKAGE_NOT_FOUND');
+        }
+
+        $currentPrice = (float) ($currentPkg['price'] ?? 0);
+        $targetPrice = (float) $targetPkg['price'];
+        if ($targetPrice <= $currentPrice) {
+            throw new RuntimeException('INVALID_UPGRADE_TIER');
+        }
+
+        $priceDiff = round($targetPrice - $currentPrice, 2);
+        $currentPv = (int) ($currentPkg['pv'] ?? 0);
+        $pvDiff = max(0, (int) $targetPkg['pv'] - $currentPv);
+
+        // Resolve and lock Primary Account (central payer) and its wallet.
+        $payer = resolve_primary_account($pdo, $beneficiary, true);
+        $payerId = (int) $payer['id'];
+
+        $wStmt = $pdo->prepare('SELECT available_balance FROM wallets WHERE user_id = ? FOR UPDATE');
+        $wStmt->execute([$payerId]);
+        $available = (float) ($wStmt->fetchColumn() ?: 0);
+
+        if ($available < $priceDiff) {
+            throw new RuntimeException('INSUFFICIENT_PRIMARY_BALANCE|' . number_format($priceDiff, 2) . '|' . number_format($available, 2));
+        }
+
+        $pdo->prepare('UPDATE wallets SET available_balance = available_balance - ? WHERE user_id = ?')
+            ->execute([$priceDiff, $payerId]);
+
+        $upgradeId = null;
+        if ($hasUpgradesTable) {
+            $pdo->prepare(
+                'INSERT INTO package_upgrades (beneficiary_user_id, payer_user_id, from_package_id, to_package_id, amount, pv_added, request_key, status)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, \'Approved\')'
+            )->execute([
+                $beneficiaryId,
+                $payerId,
+                $beneficiary['package_id'] ? (int) $beneficiary['package_id'] : null,
+                (int) $targetPkg['id'],
+                $priceDiff,
+                $pvDiff,
+                $requestKey,
+            ]);
+            $upgradeId = (int) $pdo->lastInsertId();
+        }
+
+        $beneficiaryLabel = trim((string) ($beneficiary['member_code'] ?: $beneficiary['username']));
+        $desc = $payerId !== $beneficiaryId
+            ? "Package upgrade to {$targetPkg['name']} ({$beneficiaryLabel})"
+            : "Package upgrade to {$targetPkg['name']}";
+
+        $refUpgrade = 'TX-' . date('ymd') . '-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 6));
+        if ($hasAudit) {
+            $pdo->prepare(
+                'INSERT INTO transactions (user_id, payer_user_id, beneficiary_user_id, upgrade_id, reference, tx_type, description, amount, status, tx_date)
+                 VALUES (?, ?, ?, ?, ?, \'Package\', ?, ?, \'Approved\', CURDATE())'
+            )->execute([
+                $payerId,
+                $payerId,
+                $beneficiaryId,
+                $upgradeId,
+                $refUpgrade,
+                $desc,
+                -$priceDiff,
+            ]);
+        } else {
+            $pdo->prepare(
+                'INSERT INTO transactions (user_id, reference, tx_type, description, amount, status, tx_date)
+                 VALUES (?, ?, \'Package\', ?, ?, \'Approved\', CURDATE())'
+            )->execute([
+                $payerId,
+                $refUpgrade,
+                $desc,
+                -$priceDiff,
+            ]);
+        }
+
+        // Apply upgrade ONLY to the beneficiary (Secondary/initiating) account.
+        $pdo->prepare('UPDATE users SET package_id = ?, personal_pv = personal_pv + ? WHERE id = ?')
+            ->execute([$targetPkg['id'], $pvDiff, $beneficiaryId]);
+
+        if (!empty($beneficiary['parent_id']) && !empty($beneficiary['binary_side']) && $pvDiff > 0) {
+            add_leg_pv($pdo, (int) $beneficiary['parent_id'], (string) $beneficiary['binary_side'], $pvDiff);
+            process_upline_pairing($pdo, (int) $beneficiary['parent_id']);
+        }
+
+        if (!empty($beneficiary['sponsor_id'])) {
+            $sponsorId = (int) $beneficiary['sponsor_id'];
+            $directRate = (float) setting('direct_rate', '30');
+            $upgradeBonus = round($priceDiff * ($directRate / 100), 2);
+            $memberName = trim($beneficiary['first_name'] . ' ' . $beneficiary['last_name']);
+
+            if ($upgradeBonus > 0) {
+                $pdo->prepare(
+                    'INSERT INTO commissions (user_id, source_label, commission_type, package_name, pv, amount, status, earned_on)
+                     VALUES (?, ?, \'Upgrade\', ?, ?, ?, \'Approved\', CURDATE())'
+                )->execute([$sponsorId, $memberName, $targetPkg['name'], $pvDiff, $upgradeBonus]);
+
+                $refBonus = 'TX-' . date('ymd') . '-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 6));
+                if ($hasAudit) {
+                    $pdo->prepare(
+                        'INSERT INTO transactions (user_id, payer_user_id, beneficiary_user_id, upgrade_id, reference, tx_type, description, amount, status, tx_date)
+                         VALUES (?, NULL, ?, ?, ?, \'Commission\', ?, ?, \'Approved\', CURDATE())'
+                    )->execute([$sponsorId, $sponsorId, $upgradeId, $refBonus, "Upgrade referral bonus ({$targetPkg['name']})", $upgradeBonus]);
+                } else {
+                    $pdo->prepare(
+                        'INSERT INTO transactions (user_id, reference, tx_type, description, amount, status, tx_date)
+                         VALUES (?, ?, \'Commission\', ?, ?, \'Approved\', CURDATE())'
+                    )->execute([$sponsorId, $refBonus, "Upgrade referral bonus ({$targetPkg['name']})", $upgradeBonus]);
+                }
+
+                $pdo->prepare('UPDATE wallets SET available_balance = available_balance + ? WHERE user_id = ?')
+                    ->execute([$upgradeBonus, $sponsorId]);
+            }
+
+            $indirectRates = indirect_generation_rates();
+            $uplineStmt = $pdo->prepare('SELECT sponsor_id FROM users WHERE id = ?');
+            $statusStmt = $pdo->prepare('SELECT status FROM users WHERE id = ?');
+            $currSponsor = $sponsorId;
+
+            foreach ($indirectRates as $idx => $rate) {
+                $uplineStmt->execute([$currSponsor]);
+                $ancestorId = (int) $uplineStmt->fetchColumn();
+                if ($ancestorId < 1) {
+                    break;
+                }
+                $statusStmt->execute([$ancestorId]);
+                $ancestorStatus = (string) $statusStmt->fetchColumn();
+                $indBonus = round($priceDiff * ($rate / 100), 2);
+
+                if ($ancestorStatus !== 'suspended' && $indBonus > 0) {
+                    $pdo->prepare(
+                        'INSERT INTO commissions (user_id, source_label, commission_type, package_name, pv, amount, status, earned_on)
+                         VALUES (?, ?, \'Indirect Referral\', ?, ?, ?, \'Approved\', CURDATE())'
+                    )->execute([$ancestorId, $memberName, $targetPkg['name'], $pvDiff, $indBonus]);
+
+                    $indRef = $upgradeId !== null
+                        ? sprintf('ZGV-U%d-%05d-%05d-%d', $idx + 1, $beneficiaryId, $ancestorId, $upgradeId)
+                        : sprintf('ZGV-U%d-%05d-%05d', $idx + 1, $beneficiaryId, $ancestorId);
+                    if ($hasAudit) {
+                        $pdo->prepare(
+                            'INSERT INTO transactions (user_id, payer_user_id, beneficiary_user_id, upgrade_id, reference, tx_type, description, amount, status, tx_date)
+                             VALUES (?, NULL, ?, ?, ?, \'Commission\', ?, ?, \'Approved\', CURDATE())'
+                        )->execute([$ancestorId, $ancestorId, $upgradeId, $indRef, "Indirect upgrade bonus ({$targetPkg['name']})", $indBonus]);
+                    } else {
+                        $pdo->prepare(
+                            'INSERT INTO transactions (user_id, reference, tx_type, description, amount, status, tx_date)
+                             VALUES (?, ?, \'Commission\', ?, ?, \'Approved\', CURDATE())'
+                        )->execute([$ancestorId, $indRef, "Indirect upgrade bonus ({$targetPkg['name']})", $indBonus]);
+                    }
+
+                    $pdo->prepare('UPDATE wallets SET available_balance = available_balance + ? WHERE user_id = ?')
+                        ->execute([$indBonus, $ancestorId]);
+                }
+                $currSponsor = $ancestorId;
+            }
+        }
+
+        $pdo->commit();
+        return [
+            'ok' => true,
+            'idempotent' => false,
+            'upgradeId' => $upgradeId,
+            'payerUserId' => $payerId,
+            'beneficiaryUserId' => $beneficiaryId,
+            'package' => (string) $targetPkg['name'],
+            'pvAdded' => $pvDiff,
+            'pricePaid' => $priceDiff,
+            'newBalance' => round($available - $priceDiff, 2),
+        ];
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+}
+
+/**
+ * Process a member withdrawal request:
+ * - Withdrawal belongs to the initiating (beneficiary) account.
+ * - Wallet deduction is charged to the email group's Primary Account wallet.
+ */
+function process_member_withdrawal(
+    PDO $pdo,
+    array $beneficiaryUser,
+    float $amount,
+    string $bank,
+    string $accountName,
+    string $accountNumber,
+    ?string $requestKey = null,
+    bool $ignoreDayRule = false
+): array {
+    $policy = withdrawal_policy($beneficiaryUser);
+    if (!$ignoreDayRule && !$policy['isWithdrawDay']) {
+        throw new RuntimeException('WITHDRAW_DAY_INVALID|' . $policy['today']);
+    }
+
+    $minimum = (float) setting('min_withdrawal', '1000');
+    if ($amount < $minimum) {
+        throw new RuntimeException('WITHDRAW_MIN|' . number_format($minimum, 0));
+    }
+    if ($bank === '' || $accountName === '') {
+        throw new RuntimeException('WITHDRAW_BANK_REQUIRED');
+    }
+    if (strlen($accountNumber) !== 10) {
+        throw new RuntimeException('WITHDRAW_ACCOUNT_INVALID');
+    }
+
+    $requestKey = $requestKey !== null && trim($requestKey) !== '' ? substr(trim($requestKey), 0, 80) : null;
+    $split = withdrawal_split($amount, $beneficiaryUser);
+    $hasAudit = has_audit_trail_columns($pdo);
+    $wdCols = $pdo->query('SHOW COLUMNS FROM withdrawals')->fetchAll(PDO::FETCH_COLUMN);
+    $hasWdPayer = in_array('payer_user_id', $wdCols, true);
+    $hasWdKey = in_array('request_key', $wdCols, true);
+
+    $pdo->beginTransaction();
+    try {
+        $beneficiaryId = (int) $beneficiaryUser['id'];
+
+        if ($requestKey !== null && $hasWdKey) {
+            $dupStmt = $pdo->prepare(
+                'SELECT id, user_id, payer_user_id, amount, reserved_amount, bank_name, account_number, account_name, status
+                 FROM withdrawals WHERE request_key = ? LIMIT 1'
+            );
+            $dupStmt->execute([$requestKey]);
+            $dup = $dupStmt->fetch(PDO::FETCH_ASSOC);
+            if ($dup) {
+                $pId = (int) ($dup['payer_user_id'] ?: $dup['user_id']);
+                $wRow = $pdo->prepare('SELECT available_balance, eagle_lands_balance FROM wallets WHERE user_id = ?');
+                $wRow->execute([$pId]);
+                $wData = $wRow->fetch(PDO::FETCH_ASSOC) ?: ['available_balance' => 0, 'eagle_lands_balance' => 0];
+                $rem = round((float) $wData['available_balance'], 2);
+                $pdo->commit();
+                return [
+                    'ok' => true,
+                    'idempotent' => true,
+                    'withdrawalId' => (int) $dup['id'],
+                    'payerUserId' => $pId,
+                    'beneficiaryUserId' => (int) $dup['user_id'],
+                    'available' => $rem,
+                    'eagleLands' => round((float) $wData['eagle_lands_balance'], 2),
+                    'withdrawable' => round($rem * ((float) $policy['cashPercent'] / 100), 2),
+                    'withdrawalPolicy' => $policy,
+                    'withdrawal' => [
+                        'id' => (int) $dup['id'],
+                        'date' => date('d M Y'),
+                        'amount' => (float) $dup['amount'],
+                        'reserved' => (float) $dup['reserved_amount'],
+                        'bank' => (string) $dup['bank_name'],
+                        'account' => (string) $dup['account_number'],
+                        'name' => (string) $dup['account_name'],
+                        'status' => (string) $dup['status'],
+                    ],
+                ];
+            }
+        }
+
+        $payer = resolve_primary_account($pdo, $beneficiaryUser, true);
+        $payerId = (int) $payer['id'];
+
+        $wallet = $pdo->prepare('SELECT available_balance, eagle_lands_balance FROM wallets WHERE user_id = ? FOR UPDATE');
+        $wallet->execute([$payerId]);
+        $walletRow = $wallet->fetch(PDO::FETCH_ASSOC);
+        $available = (float) ($walletRow['available_balance'] ?? 0);
+        $eagle = (float) ($walletRow['eagle_lands_balance'] ?? 0);
+
+        $maxCash = round($available * ((float) $policy['cashPercent'] / 100), 2);
+        if ($amount > $maxCash + 0.00001) {
+            throw new RuntimeException('WITHDRAW_MAX_EXCEEDED|' . number_format($maxCash, 0));
+        }
+        if ($split['total'] > $available + 0.00001) {
+            throw new RuntimeException('WITHDRAW_INSUFFICIENT');
+        }
+
+        $pdo->prepare(
+            'UPDATE wallets
+             SET available_balance = available_balance - ?,
+                 eagle_lands_balance = eagle_lands_balance + ?
+             WHERE user_id = ?'
+        )->execute([$split['total'], $split['reserved'], $payerId]);
+
+        if ($hasWdPayer && $hasWdKey) {
+            $pdo->prepare(
+                'INSERT INTO withdrawals (user_id, payer_user_id, amount, reserved_amount, bank_name, account_number, account_name, status, request_key, requested_on)
+                 VALUES (?, ?, ?, ?, ?, ?, ?, \'Pending\', ?, CURDATE())'
+            )->execute([$beneficiaryId, $payerId, $split['cash'], $split['reserved'], $bank, $accountNumber, $accountName, $requestKey]);
+        } else {
+            $pdo->prepare(
+                'INSERT INTO withdrawals (user_id, amount, reserved_amount, bank_name, account_number, account_name, status, requested_on)
+                 VALUES (?, ?, ?, ?, ?, ?, \'Pending\', CURDATE())'
+            )->execute([$beneficiaryId, $split['cash'], $split['reserved'], $bank, $accountNumber, $accountName]);
+        }
+        $withdrawalId = (int) $pdo->lastInsertId();
+
+        $cashRef = 'TX-' . date('ymd') . '-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 6));
+        $beneficiaryLabel = trim((string) ($beneficiaryUser['member_code'] ?: $beneficiaryUser['username']));
+        $cashLabel = !empty($split['eagleLandsSplit'])
+            ? 'Cash withdrawal request (40%)'
+            : 'Cash withdrawal request';
+        if ($payerId !== $beneficiaryId && $beneficiaryLabel !== '') {
+            $cashLabel .= ' (' . $beneficiaryLabel . ')';
+        }
+
+        if ($hasAudit) {
+            $pdo->prepare(
+                'INSERT INTO transactions (user_id, payer_user_id, beneficiary_user_id, withdrawal_id, reference, tx_type, description, amount, status, tx_date)
+                 VALUES (?, ?, ?, ?, ?, \'Withdrawal\', ?, ?, \'Pending\', CURDATE())'
+            )->execute([$payerId, $payerId, $beneficiaryId, $withdrawalId, $cashRef, $cashLabel, -$split['cash']]);
+        } else {
+            $pdo->prepare(
+                'INSERT INTO transactions (user_id, reference, tx_type, description, amount, status, tx_date)
+                 VALUES (?, ?, \'Withdrawal\', ?, ?, \'Pending\', CURDATE())'
+            )->execute([$payerId, $cashRef, $cashLabel, -$split['cash']]);
+        }
+
+        $eagleRef = null;
+        if ($split['reserved'] > 0) {
+            $eagleRef = 'TX-' . date('ymd') . '-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 6));
+            $reserveDesc = 'Reserved for Eagle land and Homes LTD (60%)';
+            if ($payerId !== $beneficiaryId && $beneficiaryLabel !== '') {
+                $reserveDesc .= ' (' . $beneficiaryLabel . ')';
+            }
+            if ($hasAudit) {
+                $pdo->prepare(
+                    'INSERT INTO transactions (user_id, payer_user_id, beneficiary_user_id, withdrawal_id, reference, tx_type, description, amount, status, tx_date)
+                     VALUES (?, ?, ?, ?, ?, \'Eagle land and Homes LTD\', ?, ?, \'Approved\', CURDATE())'
+                )->execute([$payerId, $payerId, $beneficiaryId, $withdrawalId, $eagleRef, $reserveDesc, -$split['reserved']]);
+            } else {
+                $pdo->prepare(
+                    'INSERT INTO transactions (user_id, reference, tx_type, description, amount, status, tx_date)
+                     VALUES (?, ?, \'Eagle land and Homes LTD\', ?, ?, \'Approved\', CURDATE())'
+                )->execute([$payerId, $eagleRef, $reserveDesc, -$split['reserved']]);
+            }
+        }
+
+        $pdo->commit();
+        $remaining = round($available - $split['total'], 2);
+        $res = [
+            'ok' => true,
+            'idempotent' => false,
+            'withdrawalId' => $withdrawalId,
+            'payerUserId' => $payerId,
+            'beneficiaryUserId' => $beneficiaryId,
+            'available' => $remaining,
+            'eagleLands' => round($eagle + $split['reserved'], 2),
+            'withdrawable' => round($remaining * ((float) $policy['cashPercent'] / 100), 2),
+            'withdrawalPolicy' => $policy,
+            'withdrawal' => [
+                'id' => $withdrawalId,
+                'date' => date('d M Y'),
+                'amount' => $split['cash'],
+                'reserved' => $split['reserved'],
+                'bank' => $bank,
+                'account' => $accountNumber,
+                'name' => $accountName,
+                'status' => 'Pending',
+            ],
+            'transaction' => [
+                'date' => date('d M Y'),
+                'id' => $cashRef,
+                'type' => 'Withdrawal',
+                'description' => $cashLabel,
+                'amount' => -$split['cash'],
+                'status' => 'Pending',
+            ],
+        ];
+        if ($eagleRef) {
+            $res['eagleTransaction'] = [
+                'date' => date('d M Y'),
+                'id' => $eagleRef,
+                'type' => 'Eagle land and Homes LTD',
+                'description' => $reserveDesc ?? 'Reserved for Eagle land and Homes LTD (60%)',
+                'amount' => -$split['reserved'],
+                'status' => 'Approved',
+            ];
+        }
+        return $res;
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
     }
 }

@@ -70,10 +70,10 @@ if ($email !== '' && !filter_var($email, FILTER_VALIDATE_EMAIL)) {
     json_out(['ok' => false, 'error' => 'Enter a valid email address.'], 422);
 }
 
-$exists = $pdo->prepare('SELECT id FROM users WHERE username = ? OR (? <> \'\' AND email = ?)');
-$exists->execute([$username, $email, $email]);
+$exists = $pdo->prepare('SELECT id FROM users WHERE username = ? LIMIT 1');
+$exists->execute([$username]);
 if ($exists->fetch()) {
-    json_out(['ok' => false, 'error' => 'That username or email is already in use.'], 422);
+    json_out(['ok' => false, 'error' => 'That username is already in use.'], 422);
 }
 
 $hash = password_hash($password, PASSWORD_DEFAULT);
