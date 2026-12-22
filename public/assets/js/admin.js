@@ -20,10 +20,14 @@
   };
 
   function postJson(url, body) {
+    var headers = { "Content-Type": "application/json" };
+    if (office && office.csrfToken) {
+      headers["X-CSRF-Token"] = office.csrfToken;
+    }
     return fetch(url, {
       method: "POST",
       credentials: "same-origin",
-      headers: { "Content-Type": "application/json" },
+      headers: headers,
       body: JSON.stringify(body)
     }).then(function (res) {
       return res.json();
@@ -152,34 +156,122 @@
       var status = document.getElementById("memberStatus").value;
       var selected = document.getElementById("memberPackage").value;
       var rows = members().filter(function (member) {
-        var text = (member.name + " " + member.email + " " + member.id).toLowerCase();
+        var text = (member.name + " " + member.email + " " + member.phone + " " + member.id + " " + (member.placementId || "")).toLowerCase();
         return text.indexOf(query) !== -1 && (!status || member.status === status) && (!selected || member.package === selected);
       });
-      var state = paginate(rows, page, 6);
+      var state = paginate(rows, page, 8);
       page = state.current;
       body.innerHTML = state.rows.map(function (member) {
-        var statusAction = member.status === "Suspended"
-          ? '<button class="btn btn-brand btn-sm" data-activate="' + member.id + '">Activate</button>'
-          : '<button class="btn btn-reject btn-sm" data-suspend="' + member.id + '">Suspend</button>';
-        return "<tr><td>" + Z.escapeHtml(member.id) + '</td><td><span class="name-with-face"><span class="person-face" aria-hidden="true">' + Z.humanFace() + '</span>' + Z.escapeHtml(member.name) + "</span></td><td>" + Z.escapeHtml(member.email) + "</td><td>" + Z.escapeHtml(member.phone) + "</td><td>" + Z.escapeHtml(member.package) + "</td><td>" + member.pv + '</td><td><span class="' + Z.statusClass(member.status) + '">' + Z.escapeHtml(member.status) + "</span></td><td>" + Z.escapeHtml(member.joined) + '</td><td><div class="action-row"><button class="btn btn-soft btn-sm" data-view="' + member.id + '">View</button><button class="btn btn-soft btn-sm" data-edit="' + member.id + '">Edit</button>' + statusAction + '</div></td></tr>';
+        var mPv = member.monthlyPv || { left: 0, right: 0, lesser: 0 };
+        var statusLabel = member.deactivatedAt ? "Deactivated" : member.status;
+        var statusBadge = '<span class="' + Z.statusClass(member.status) + '">' + Z.escapeHtml(statusLabel) + "</span>";
+        return "<tr><td>" + Z.escapeHtml(member.id) + '</td><td><span class="name-with-face"><span class="person-face" aria-hidden="true">' + Z.humanFace() + '</span>' + Z.escapeHtml(member.name) + "</span></td><td><div>" + Z.escapeHtml(member.email) + "</div><small class='text-muted'>" + Z.escapeHtml(member.phone) + "</small></td><td><div>" + Z.escapeHtml(member.placementId || member.parent || "—") + "</div><small class='text-muted'>" + Z.escapeHtml(member.placementSide || member.position || "—") + "</small></td><td>" + Z.escapeHtml(member.package) + "</td><td>" + member.pv + "</td><td>" + Number(member.leftPv || 0) + " / " + Number(member.rightPv || 0) + "</td><td>" + Number(member.cumulativeLeftPv || 0) + " / " + Number(member.cumulativeRightPv || 0) + "</td><td>" + Number(mPv.left || 0) + " / " + Number(mPv.right || 0) + " / <strong>" + Number(mPv.lesser || 0) + "</strong></td><td><div>" + Z.formatNaira(member.availableBalance || 0) + "</div><small class='text-muted'>Res: " + Z.formatNaira(member.eagleLandsBalance || 0) + "</small></td><td>" + statusBadge + "</td><td>" + Z.escapeHtml(member.joined) + '</td><td><div class="action-row"><button class="btn btn-brand btn-sm" data-manage="' + Z.escapeHtml(member.id) + '">Manage</button><button class="btn btn-soft btn-sm" data-view="' + Z.escapeHtml(member.id) + '">View</button><button class="btn btn-soft btn-sm" data-edit="' + Z.escapeHtml(member.id) + '">Edit</button></div></td></tr>';
       }).join("");
       document.getElementById("memberEmpty").hidden = state.total > 0;
       document.getElementById("memberTableWrap").hidden = state.total === 0;
       renderPager(document.getElementById("memberPager"), state, function (next) { page = next; paint(); });
     }
+    var activeManagedCode = null;
+    function loadManageModal(code, period) {
+      activeManagedCode = code;
+      var qPeriod = period || document.getElementById("adjMonthlyPeriod").value || new Date().toISOString().slice(0, 7);
+      fetch("../api/admin-member-manage.php?memberCode=" + encodeURIComponent(code) + "&period=" + encodeURIComponent(qPeriod), { credentials: "same-origin" })
+        .then(function (r) { return r.json(); })
+        .then(function (data) {
+          if (!data || !data.ok) {
+            Z.showToast((data && data.error) || "Could not load member details.", "error");
+            return;
+          }
+          var m = data.member;
+          document.getElementById("manageMemberTitle").textContent = m.name + " (" + m.memberCode + ")";
+          document.getElementById("manageMemberSubtitle").textContent = "Sponsor: " + m.sponsorCode + " · Placement ID: " + m.placementId + " (" + m.placementSide + ") · Package: " + (m.package || "—");
+          document.getElementById("curPersonalPvDisplay").textContent = String(m.personalPv);
+          document.getElementById("adjPersonalPv").value = String(m.personalPv);
+          document.getElementById("adjLeftPv").value = String(m.leftPv);
+          document.getElementById("adjRightPv").value = String(m.rightPv);
+          document.getElementById("adjCumLeftPv").value = String(m.cumulativeLeftPv);
+          document.getElementById("adjCumRightPv").value = String(m.cumulativeRightPv);
+          document.getElementById("adjMonthlyPeriod").value = m.monthlyPv.period;
+          document.getElementById("adjMonthlyLeft").value = String(m.monthlyPv.left);
+          document.getElementById("adjMonthlyRight").value = String(m.monthlyPv.right);
+          document.getElementById("monthlyLesserPreview").textContent = String(m.monthlyPv.lesser);
+          document.getElementById("curAvailBalDisplay").textContent = Z.formatNaira(m.availableBalance);
+          document.getElementById("curEagleBalDisplay").textContent = Z.formatNaira(m.eagleLandsBalance);
+          var isDeact = m.status === "suspended";
+          document.getElementById("manageCurrentStatus").textContent = isDeact ? (m.deactivatedAt ? "Deactivated (" + m.deactivatedAt + ")" : "Suspended") : m.status;
+          var toggleBtn = document.getElementById("btnToggleDeactivate");
+          toggleBtn.textContent = isDeact ? "Reactivate Account" : "Deactivate Account";
+          toggleBtn.className = isDeact ? "btn btn-brand btn-sm" : "btn btn-reject btn-sm";
+          toggleBtn.setAttribute("data-target-active", isDeact ? "1" : "0");
+
+          document.getElementById("manageCommBody").innerHTML = (data.commissions || []).map(function (c) {
+            return "<tr><td>" + Number(c.id) + "</td><td>" + Z.escapeHtml(c.earned_on) + "</td><td>" + Z.escapeHtml(c.commission_type) + "</td><td>" + Z.escapeHtml(c.source_label) + "</td><td>" + Number(c.pv) + "</td><td>" + Z.formatNaira(c.amount) + "</td><td>" + Z.escapeHtml(c.status) + "</td></tr>";
+          }).join("") || '<tr><td colspan="7">No commissions yet.</td></tr>';
+
+          document.getElementById("manageWdBody").innerHTML = (data.withdrawals || []).map(function (w) {
+            var editCell = w.status === "Pending"
+              ? '<div class="d-flex gap-1"><input type="number" step="0.01" min="1" class="form-control form-control-sm" style="width:110px" data-wd-input="' + Number(w.id) + '" value="' + Number(w.amount) + '"><button type="button" class="btn btn-brand btn-sm" data-wd-save="' + Number(w.id) + '">Save</button></div>'
+              : '<span class="text-muted small">Locked (' + Z.escapeHtml(w.status) + ')</span>';
+            return "<tr><td>" + Number(w.id) + "</td><td>" + Z.escapeHtml(w.requested_on) + "</td><td>" + Z.formatNaira(w.amount) + "</td><td>" + Z.formatNaira(w.reserved_amount || 0) + "</td><td>" + Z.escapeHtml(w.bank_name + " " + w.account_number) + "</td><td>" + Z.escapeHtml(w.status) + "</td><td>" + editCell + "</td></tr>";
+          }).join("") || '<tr><td colspan="7">No withdrawals yet.</td></tr>';
+
+          document.getElementById("manageAuditBody").innerHTML = (data.auditLogs || []).map(function (a) {
+            return "<tr><td>" + Z.escapeHtml(a.created_at) + "</td><td>" + Z.escapeHtml(a.admin_username || "admin") + "</td><td>" + Z.escapeHtml(a.action_type) + "</td><td>" + Z.escapeHtml((a.entity_type || "") + " #" + (a.entity_id || "")) + "</td><td><small>" + Z.escapeHtml(a.before_json || "—") + "</small></td><td><small>" + Z.escapeHtml(a.after_json || "—") + "</small></td><td>" + Z.escapeHtml(a.reason || "") + "</td></tr>";
+          }).join("") || '<tr><td colspan="7">No audit records yet.</td></tr>';
+
+          bootstrap.Modal.getOrCreateInstance(document.getElementById("manageMemberModal")).show();
+        }).catch(function () {
+          Z.showToast("Failed to load member management details.", "error");
+        });
+    }
+
+    function submitManageAction(payload, onDone) {
+      payload.memberCode = activeManagedCode;
+      postJson("../api/admin-member-manage.php", payload).then(function (res) {
+        if (!res || !res.ok) {
+          Z.showToast((res && res.error) || "Adjustment failed.", "error");
+          return;
+        }
+        Z.showToast("Saved and audited.");
+        if (onDone) { onDone(); }
+        reloadOffice().then(function () { paint(); });
+        loadManageModal(activeManagedCode);
+      }).catch(function () {
+        Z.showToast("Server did not respond.", "error");
+      });
+    }
+
     body.addEventListener("click", function (event) {
+      var manage = event.target.closest("[data-manage]");
       var view = event.target.closest("[data-view]");
       var edit = event.target.closest("[data-edit]");
-      var suspend = event.target.closest("[data-suspend]");
-      var activate = event.target.closest("[data-activate]");
       var list = members();
+      if (manage) {
+        loadManageModal(manage.getAttribute("data-manage"));
+        return;
+      }
       if (view) {
         var person = list.filter(function (item) { return item.id === view.getAttribute("data-view"); })[0];
-        document.getElementById("viewMemberBody").innerHTML = ["Member ID", "Name", "Email", "Phone", "Package", "PV", "Status", "Join date", "Sponsor", "Parent", "Position"].map(function (label) {
-          var key = label === "Member ID" ? "id"
-            : label === "Join date" ? "joined"
-            : label.toLowerCase();
-          return "<p><strong>" + label + ":</strong> " + Z.escapeHtml(person[key] || "—") + "</p>";
+        var mPv = person.monthlyPv || { left: 0, right: 0, lesser: 0 };
+        document.getElementById("viewMemberBody").innerHTML = [
+          ["Member ID", person.id],
+          ["Name", person.name],
+          ["Email", person.email],
+          ["Phone", person.phone],
+          ["Package", person.package],
+          ["Personal PV", person.pv],
+          ["Network PV (L / R)", (person.leftPv || 0) + " / " + (person.rightPv || 0)],
+          ["Cumulative PV (L / R)", (person.cumulativeLeftPv || 0) + " / " + (person.cumulativeRightPv || 0)],
+          ["Monthly PV (L / R / Lesser)", mPv.left + " / " + mPv.right + " / " + mPv.lesser],
+          ["Available Wallet", Z.formatNaira(person.availableBalance || 0)],
+          ["Eagle Lands Reserve", Z.formatNaira(person.eagleLandsBalance || 0)],
+          ["Status", person.deactivatedAt ? "Deactivated" : person.status],
+          ["Join date", person.joined],
+          ["Sponsor", person.sponsor],
+          ["Placement ID", person.placementId || person.parent || "—"],
+          ["Placement Side", person.placementSide || person.position || "—"]
+        ].map(function (pair) {
+          return "<p class='mb-1'><strong>" + pair[0] + ":</strong> " + Z.escapeHtml(pair[1] == null ? "—" : pair[1]) + "</p>";
         }).join("");
         bootstrap.Modal.getOrCreateInstance(document.getElementById("viewMemberModal")).show();
       }
@@ -194,57 +286,107 @@
         form.status.value = current.status;
         bootstrap.Modal.getOrCreateInstance(document.getElementById("editMemberModal")).show();
       }
-      if (suspend) {
-        var id = suspend.getAttribute("data-suspend");
-        var person = members().filter(function (item) { return item.id === id; })[0];
-        confirmAction("Suspend member", "This marks the member suspended in the database.", function () {
-          postJson("../api/admin-member.php", {
-            memberCode: person.id,
-            name: person.name,
-            email: person.email,
-            phone: person.phone,
-            package: person.package,
-            status: "Suspended"
-          }).then(function (payload) {
-            if (!payload.ok) {
-              Z.showToast(payload.error || "The member could not be updated.", "error");
-              return;
-            }
-            return reloadOffice();
-          }).then(function () {
-            paint();
-            Z.showToast("Member marked suspended.");
-          }).catch(function () {
-            Z.showToast("The member server did not respond.", "error");
-          });
-        });
-      }
-      if (activate) {
-        var actId = activate.getAttribute("data-activate");
-        var actPerson = members().filter(function (item) { return item.id === actId; })[0];
-        confirmAction("Activate member", "This marks the member as active in the database.", function () {
-          postJson("../api/admin-member.php", {
-            memberCode: actPerson.id,
-            name: actPerson.name,
-            email: actPerson.email,
-            phone: actPerson.phone,
-            package: actPerson.package,
-            status: "Active"
-          }).then(function (payload) {
-            if (!payload.ok) {
-              Z.showToast(payload.error || "The member could not be updated.", "error");
-              return;
-            }
-            return reloadOffice();
-          }).then(function () {
-            paint();
-            Z.showToast("Member marked active.");
-          }).catch(function () {
-            Z.showToast("The member server did not respond.", "error");
-          });
-        });
-      }
     });
+
+    var pPvForm = document.getElementById("personalPvForm");
+    if (pPvForm) {
+      pPvForm.addEventListener("submit", function (e) {
+        e.preventDefault();
+        submitManageAction({ action: "adjust_personal_pv", personalPv: Number(document.getElementById("adjPersonalPv").value), reason: document.getElementById("adjPersonalPvReason").value.trim() });
+      });
+    }
+    var nPvForm = document.getElementById("networkPvForm");
+    if (nPvForm) {
+      nPvForm.addEventListener("submit", function (e) {
+        e.preventDefault();
+        submitManageAction({
+          action: "adjust_network_pv",
+          leftPv: Number(document.getElementById("adjLeftPv").value),
+          rightPv: Number(document.getElementById("adjRightPv").value),
+          cumulativeLeftPv: Number(document.getElementById("adjCumLeftPv").value),
+          cumulativeRightPv: Number(document.getElementById("adjCumRightPv").value),
+          reason: document.getElementById("adjNetworkPvReason").value.trim()
+        });
+      });
+    }
+    var mPvForm = document.getElementById("monthlyPvForm");
+    if (mPvForm) {
+      ["adjMonthlyLeft", "adjMonthlyRight"].forEach(function (id) {
+        document.getElementById(id).addEventListener("input", function () {
+          var l = Math.max(0, Number(document.getElementById("adjMonthlyLeft").value || 0));
+          var r = Math.max(0, Number(document.getElementById("adjMonthlyRight").value || 0));
+          document.getElementById("monthlyLesserPreview").textContent = String(Math.min(l, r));
+        });
+      });
+      document.getElementById("loadMonthlyPeriodBtn").addEventListener("click", function () {
+        if (activeManagedCode) { loadManageModal(activeManagedCode, document.getElementById("adjMonthlyPeriod").value); }
+      });
+      mPvForm.addEventListener("submit", function (e) {
+        e.preventDefault();
+        submitManageAction({
+          action: "adjust_monthly_pv",
+          period: document.getElementById("adjMonthlyPeriod").value,
+          leftPv: Number(document.getElementById("adjMonthlyLeft").value),
+          rightPv: Number(document.getElementById("adjMonthlyRight").value),
+          reason: document.getElementById("adjMonthlyReason").value.trim()
+        });
+      });
+    }
+    var wAdjForm = document.getElementById("walletAdjForm");
+    if (wAdjForm) {
+      wAdjForm.addEventListener("submit", function (e) {
+        e.preventDefault();
+        submitManageAction({
+          action: "adjust_wallet",
+          bucket: document.getElementById("adjWalletBucket").value,
+          direction: document.getElementById("adjWalletDir").value,
+          amount: Number(document.getElementById("adjWalletAmt").value),
+          reason: document.getElementById("adjWalletReason").value.trim()
+        });
+      });
+    }
+    var cAdjForm = document.getElementById("commAdjForm");
+    if (cAdjForm) {
+      cAdjForm.addEventListener("submit", function (e) {
+        e.preventDefault();
+        var refId = Number(document.getElementById("adjCommRefId").value || 0);
+        submitManageAction({
+          action: "adjust_commission",
+          commissionId: refId > 0 ? refId : null,
+          amountDelta: Number(document.getElementById("adjCommAmt").value || 0),
+          pvDelta: Number(document.getElementById("adjCommPv").value || 0),
+          reason: document.getElementById("adjCommReason").value.trim()
+        });
+      });
+    }
+    var wdBodyEl = document.getElementById("manageWdBody");
+    if (wdBodyEl) {
+      wdBodyEl.addEventListener("click", function (e) {
+        var saveBtn = e.target.closest("[data-wd-save]");
+        if (!saveBtn) { return; }
+        var wdId = Number(saveBtn.getAttribute("data-wd-save"));
+        var input = wdBodyEl.querySelector('[data-wd-input="' + wdId + '"]');
+        var reason = window.prompt("Enter reason for editing pending withdrawal #" + wdId + ":");
+        if (!reason || !reason.trim()) { return; }
+        submitManageAction({
+          action: "edit_pending_withdrawal",
+          withdrawalId: wdId,
+          amount: Number(input.value),
+          reason: reason.trim()
+        });
+      });
+    }
+    var statusForm = document.getElementById("memberStatusActionForm");
+    if (statusForm) {
+      statusForm.addEventListener("submit", function (e) {
+        e.preventDefault();
+        var toActive = document.getElementById("btnToggleDeactivate").getAttribute("data-target-active") === "1";
+        submitManageAction({
+          action: toActive ? "reactivate_member" : "deactivate_member",
+          reason: document.getElementById("statusActionReason").value.trim()
+        });
+      });
+    }
     document.getElementById("editMemberForm").addEventListener("submit", function (event) {
       event.preventDefault();
       var form = event.currentTarget;
@@ -372,8 +514,8 @@
       var member = byId(id);
       document.getElementById("adminInspector").innerHTML = [
         ["Sponsor", member.sponsor],
-        ["Parent", member.parent],
-        ["Position", member.position],
+        ["Placement ID", member.placementId || member.parent || "—"],
+        ["Placement Side", member.placementSide || member.position || "—"],
         ["Generation", member.generation],
         ["Left PV", member.leftPv],
         ["Right PV", member.rightPv],

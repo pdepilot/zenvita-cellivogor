@@ -2,7 +2,11 @@
 require_once __DIR__ . '/../api/bootstrap.php';
 $pdo = db();
 ensure_package_description_column($pdo);
-$packages = $pdo->query('SELECT code, name, description, price, pv, bottles FROM packages ORDER BY price ASC')->fetchAll();
+$packages = $pdo->query(
+    has_package_comp_columns($pdo)
+        ? 'SELECT code, name, description, price, pv, bottles FROM packages WHERE is_active = 1 ORDER BY price ASC'
+        : 'SELECT code, name, description, price, pv, bottles FROM packages ORDER BY price ASC'
+)->fetchAll();
 ?>
 <!DOCTYPE html>
 <html lang="en">
@@ -144,16 +148,16 @@ $packages = $pdo->query('SELECT code, name, description, price, pv, bottles FROM
         <section class="panel">
           <div class="toolbar">
             <label class="visually-hidden" for="memberSearch">Search members</label>
-            <input class="form-control" id="memberSearch" type="search" placeholder="Search name, email, or ID">
+            <input class="form-control" id="memberSearch" type="search" placeholder="Search name, ID, email, phone, or placement ID">
             <label class="visually-hidden" for="memberPackage">Package</label>
-            <select class="form-select" id="memberPackage"><option value="">All packages</option><option>Vision</option><option>Silver</option><option>Gold</option><option>Diamond</option></select>
+            <select class="form-select" id="memberPackage"><option value="">All packages</option></select>
             <label class="visually-hidden" for="memberStatus">Status</label>
             <select class="form-select" id="memberStatus"><option value="">All statuses</option><option>Active</option><option>Inactive</option><option>Suspended</option></select>
           </div>
           <div class="table-wrap" id="memberTableWrap">
             <table class="data">
-              <thead><tr><th>Member ID</th><th>Name</th><th>Email</th><th>Phone</th><th>Package</th><th>PV</th><th>Status</th><th>Join Date</th><th>Actions</th></tr></thead>
-              <tbody id="adminMemberBody"><tr><td class="loading-row" colspan="10">Loading records…</td></tr></tbody>
+              <thead><tr><th>Member ID</th><th>Name</th><th>Email / Phone</th><th>Placement ID</th><th>Package</th><th>Personal PV</th><th>Network PV (L/R)</th><th>Cumulative PV (L/R)</th><th>Monthly PV (L/R/Lesser)</th><th>Wallet / Reserve</th><th>Status</th><th>Join Date</th><th>Actions</th></tr></thead>
+              <tbody id="adminMemberBody"><tr><td class="loading-row" colspan="13">Loading records…</td></tr></tbody>
             </table>
           </div>
           <div class="empty-state" id="memberEmpty" hidden>No members match this filter.</div>
@@ -165,9 +169,118 @@ $packages = $pdo->query('SELECT code, name, description, price, pv, bottles FROM
   </div>
   <div class="modal fade" id="viewMemberModal" tabindex="-1" aria-labelledby="viewMemberTitle" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h2 class="modal-title h5" id="viewMemberTitle">Member</h2><button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Close"></button></div><div class="modal-body" id="viewMemberBody"></div></div></div></div>
   <div class="modal fade" id="editMemberModal" tabindex="-1" aria-labelledby="editMemberTitle" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><form class="modal-content" id="editMemberForm"><div class="modal-header"><h2 class="modal-title h5" id="editMemberTitle">Edit member</h2><button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Close"></button></div><div class="modal-body"><input type="hidden" name="memberId"><div class="mb-3"><label class="form-label" for="editName">Name</label><input class="form-control" id="editName" name="name" required></div><div class="mb-3"><label class="form-label" for="editEmail">Email</label><input class="form-control" id="editEmail" name="email" type="email" required></div><div class="mb-3"><label class="form-label" for="editPhone">Phone</label><input class="form-control" id="editPhone" name="phone" required></div><div class="mb-3"><label class="form-label" for="editPackage">Package</label><select class="form-select" id="editPackage" name="package"><option>Vision</option><option>Silver</option><option>Gold</option><option>Diamond</option></select></div><div><label class="form-label" for="editStatus">Status</label><select class="form-select" id="editStatus" name="status"><option>Active</option><option>Inactive</option><option>Suspended</option></select></div></div><div class="modal-footer"><button class="btn btn-soft" type="button" data-bs-dismiss="modal">Cancel</button><button class="btn btn-brand" type="submit">Save</button></div></form></div></div></div>
+  <div class="modal fade" id="manageMemberModal" tabindex="-1" aria-labelledby="manageMemberTitle" aria-hidden="true">
+    <div class="modal-dialog modal-xl modal-dialog-scrollable">
+      <div class="modal-content">
+        <div class="modal-header">
+          <div>
+            <h2 class="modal-title h5 mb-0" id="manageMemberTitle">Manage Member</h2>
+            <small class="text-muted" id="manageMemberSubtitle"></small>
+          </div>
+          <button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <ul class="nav nav-tabs mb-3" id="manageMemberTabs" role="tablist">
+            <li class="nav-item"><button class="nav-link active" data-bs-toggle="tab" data-bs-target="#tabPvControl" type="button">PV Control</button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabMonthlyPv" type="button">Monthly PV</button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabWalletAdj" type="button">Wallet &amp; Reserve</button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabCommissionsAdj" type="button">Commissions</button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabWithdrawalsAdj" type="button">Withdrawals</button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabAccountStatus" type="button">Account Status</button></li>
+            <li class="nav-item"><button class="nav-link" data-bs-toggle="tab" data-bs-target="#tabAuditHistory" type="button">Audit Log</button></li>
+          </ul>
+          <div class="tab-content">
+            <div class="tab-pane fade show active" id="tabPvControl">
+              <div class="row g-3">
+                <div class="col-md-5">
+                  <form id="personalPvForm" class="border rounded p-3">
+                    <h3 class="h6">Personal PV Adjustment</h3>
+                    <p class="small text-muted mb-2">Current Personal PV: <strong id="curPersonalPvDisplay">0</strong></p>
+                    <div class="mb-2"><label class="form-label" for="adjPersonalPv">New Personal PV</label><input class="form-control" id="adjPersonalPv" type="number" min="0" required></div>
+                    <div class="mb-3"><label class="form-label" for="adjPersonalPvReason">Reason (required)</label><input class="form-control" id="adjPersonalPvReason" required></div>
+                    <button class="btn btn-brand btn-sm" type="submit">Update Personal PV</button>
+                  </form>
+                </div>
+                <div class="col-md-7">
+                  <form id="networkPvForm" class="border rounded p-3">
+                    <h3 class="h6">Network PV Adjustment (Target Member Only)</h3>
+                    <p class="small text-muted mb-2">Current PV is after pairing; Cumulative PV is lifetime total. Manual edits do not propagate to uplines or trigger awards.</p>
+                    <div class="row g-2 mb-2">
+                      <div class="col-6"><label class="form-label" for="adjLeftPv">Current Left PV</label><input class="form-control" id="adjLeftPv" type="number" min="0" required></div>
+                      <div class="col-6"><label class="form-label" for="adjRightPv">Current Right PV</label><input class="form-control" id="adjRightPv" type="number" min="0" required></div>
+                      <div class="col-6"><label class="form-label" for="adjCumLeftPv">Cumulative Left PV</label><input class="form-control" id="adjCumLeftPv" type="number" min="0" required></div>
+                      <div class="col-6"><label class="form-label" for="adjCumRightPv">Cumulative Right PV</label><input class="form-control" id="adjCumRightPv" type="number" min="0" required></div>
+                    </div>
+                    <div class="mb-3"><label class="form-label" for="adjNetworkPvReason">Reason (required)</label><input class="form-control" id="adjNetworkPvReason" required></div>
+                    <button class="btn btn-brand btn-sm" type="submit">Update Network PV</button>
+                  </form>
+                </div>
+              </div>
+            </div>
+            <div class="tab-pane fade" id="tabMonthlyPv">
+              <form id="monthlyPvForm" class="border rounded p-3">
+                <div class="row g-2 align-items-end mb-3">
+                  <div class="col-md-4"><label class="form-label" for="adjMonthlyPeriod">Calendar Month (YYYY-MM)</label><input class="form-control" id="adjMonthlyPeriod" type="month" required></div>
+                  <div class="col-md-3"><button class="btn btn-soft btn-sm" type="button" id="loadMonthlyPeriodBtn">Load Month</button></div>
+                  <div class="col-md-5"><div class="small text-muted">Calculated Lesser-Leg PV: <strong id="monthlyLesserPreview">0</strong></div></div>
+                </div>
+                <div class="row g-2 mb-2">
+                  <div class="col-md-6"><label class="form-label" for="adjMonthlyLeft">Monthly Left PV</label><input class="form-control" id="adjMonthlyLeft" type="number" min="0" required></div>
+                  <div class="col-md-6"><label class="form-label" for="adjMonthlyRight">Monthly Right PV</label><input class="form-control" id="adjMonthlyRight" type="number" min="0" required></div>
+                </div>
+                <div class="mb-3"><label class="form-label" for="adjMonthlyReason">Reason (required)</label><input class="form-control" id="adjMonthlyReason" required></div>
+                <button class="btn btn-brand btn-sm" type="submit">Save Monthly PV</button>
+              </form>
+            </div>
+            <div class="tab-pane fade" id="tabWalletAdj">
+              <form id="walletAdjForm" class="border rounded p-3">
+                <p class="small text-muted mb-2">Available Wallet: <strong id="curAvailBalDisplay">₦0</strong> · Eagle Lands Reserve: <strong id="curEagleBalDisplay">₦0</strong></p>
+                <div class="row g-2 mb-2">
+                  <div class="col-md-4"><label class="form-label" for="adjWalletBucket">Wallet</label><select class="form-select" id="adjWalletBucket"><option value="available">Available Balance</option><option value="eagle_lands">Eagle Lands Reserve</option></select></div>
+                  <div class="col-md-4"><label class="form-label" for="adjWalletDir">Direction</label><select class="form-select" id="adjWalletDir"><option value="credit">Credit (+)</option><option value="debit">Debit (-)</option></select></div>
+                  <div class="col-md-4"><label class="form-label" for="adjWalletAmt">Amount (₦)</label><input class="form-control" id="adjWalletAmt" type="number" min="0.01" step="0.01" required></div>
+                </div>
+                <div class="mb-3"><label class="form-label" for="adjWalletReason">Explanation (required)</label><input class="form-control" id="adjWalletReason" required></div>
+                <button class="btn btn-brand btn-sm" type="submit">Apply Wallet Adjustment</button>
+              </form>
+            </div>
+            <div class="tab-pane fade" id="tabCommissionsAdj">
+              <form id="commAdjForm" class="border rounded p-3 mb-3">
+                <h3 class="h6">Compensating Commission Adjustment</h3>
+                <p class="small text-muted mb-2">Creates a compensating adjustment record and updates wallet balance without altering historical paid rows.</p>
+                <div class="row g-2 mb-2">
+                  <div class="col-md-4"><label class="form-label" for="adjCommRefId">Reference Commission ID (optional)</label><input class="form-control" id="adjCommRefId" type="number" min="1"></div>
+                  <div class="col-md-4"><label class="form-label" for="adjCommAmt">Amount Delta (₦, + or -)</label><input class="form-control" id="adjCommAmt" type="number" step="0.01" value="0"></div>
+                  <div class="col-md-4"><label class="form-label" for="adjCommPv">PV Delta (+ or -)</label><input class="form-control" id="adjCommPv" type="number" value="0"></div>
+                </div>
+                <div class="mb-3"><label class="form-label" for="adjCommReason">Reason (required)</label><input class="form-control" id="adjCommReason" required></div>
+                <button class="btn btn-brand btn-sm" type="submit">Post Compensating Adjustment</button>
+              </form>
+              <div class="table-wrap"><table class="data"><thead><tr><th>ID</th><th>Date</th><th>Type</th><th>Source</th><th>PV</th><th>Amount</th><th>Status</th></tr></thead><tbody id="manageCommBody"></tbody></table></div>
+            </div>
+            <div class="tab-pane fade" id="tabWithdrawalsAdj">
+              <p class="small text-muted">Only <strong>Pending</strong> withdrawals can be edited. Approved/Paid/Rejected withdrawals are locked.</p>
+              <div class="table-wrap"><table class="data"><thead><tr><th>ID</th><th>Date</th><th>Cash</th><th>Reserve</th><th>Bank</th><th>Status</th><th>Edit Pending Cash</th></tr></thead><tbody id="manageWdBody"></tbody></table></div>
+            </div>
+            <div class="tab-pane fade" id="tabAccountStatus">
+              <form id="memberStatusActionForm" class="border rounded p-3">
+                <p class="small text-muted mb-2">Deactivation blocks login and active member requests while preserving all financial, commission, sponsor, and placement records.</p>
+                <p class="mb-2">Current status: <strong id="manageCurrentStatus"></strong></p>
+                <div class="mb-3"><label class="form-label" for="statusActionReason">Reason (required)</label><input class="form-control" id="statusActionReason" required></div>
+                <button class="btn btn-reject btn-sm" type="submit" id="btnToggleDeactivate">Deactivate Account</button>
+              </form>
+            </div>
+            <div class="tab-pane fade" id="tabAuditHistory">
+              <div class="table-wrap"><table class="data"><thead><tr><th>When</th><th>Admin</th><th>Action</th><th>Entity</th><th>Before</th><th>After</th><th>Reason</th></tr></thead><tbody id="manageAuditBody"></tbody></table></div>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
   <div class="modal fade" id="confirmModal" tabindex="-1" aria-labelledby="confirmTitle" aria-hidden="true"><div class="modal-dialog modal-dialog-centered"><div class="modal-content"><div class="modal-header"><h2 class="modal-title h5" id="confirmTitle">Confirm</h2><button class="btn-close" type="button" data-bs-dismiss="modal" aria-label="Close"></button></div><div class="modal-body"><p id="confirmText"></p></div><div class="modal-footer"><button class="btn btn-soft" type="button" data-bs-dismiss="modal">Cancel</button><button class="btn btn-brand" type="button" id="confirmYes">Confirm</button></div></div></div></div>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
   <script src="../assets/js/main.js"></script>
-  <script src="../assets/js/admin.js"></script>
+  <script src="../assets/js/admin.js?v=<?= filemtime(__DIR__ . '/../assets/js/admin.js') ?>"></script>
 </body>
 </html>

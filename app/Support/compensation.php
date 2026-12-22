@@ -528,6 +528,73 @@ function process_unilevel_repurchase(
     }
 }
 
+function sanitize_audit_payload($value)
+{
+    if (!is_array($value)) {
+        return $value;
+    }
+    $out = [];
+    foreach ($value as $k => $v) {
+        $lk = strtolower((string) $k);
+        if (str_contains($lk, 'password') || str_contains($lk, 'secret') || str_contains($lk, 'token') || str_contains($lk, 'csrf')) {
+            continue;
+        }
+        $out[$k] = sanitize_audit_payload($v);
+    }
+    return $out;
+}
+
+/**
+ * Strict transactional audit logger for all admin member/PV/financial adjustments.
+ * Throws on any failure so the enclosing database transaction rolls back.
+ */
+function record_admin_audit(
+    PDO $pdo,
+    int $adminUserId,
+    string $actionType,
+    ?int $targetUserId,
+    string $entityType,
+    string $entityId,
+    string $targetKey,
+    $before,
+    $after,
+    string $reason
+): int {
+    $reasonClean = trim($reason);
+    if ($reasonClean === '') {
+        throw new RuntimeException('AUDIT_REASON_REQUIRED');
+    }
+    $beforeJson = $before !== null ? json_encode(sanitize_audit_payload($before), JSON_UNESCAPED_UNICODE) : null;
+    $afterJson = $after !== null ? json_encode(sanitize_audit_payload($after), JSON_UNESCAPED_UNICODE) : null;
+
+    $cols = $pdo->query('SHOW COLUMNS FROM compensation_audit_log')->fetchAll(PDO::FETCH_COLUMN);
+    if (in_array('target_user_id', $cols, true) && in_array('reason', $cols, true)) {
+        $stmt = $pdo->prepare(
+            'INSERT INTO compensation_audit_log
+                (admin_user_id, target_user_id, action_type, entity_type, entity_id, target_key, before_json, after_json, reason)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        );
+        $stmt->execute([
+            $adminUserId,
+            $targetUserId,
+            $actionType,
+            $entityType,
+            $entityId,
+            $targetKey,
+            $beforeJson,
+            $afterJson,
+            mb_substr($reasonClean, 0, 255),
+        ]);
+    } else {
+        $stmt = $pdo->prepare(
+            'INSERT INTO compensation_audit_log (admin_user_id, action_type, target_key, before_json, after_json)
+             VALUES (?, ?, ?, ?, ?)'
+        );
+        $stmt->execute([$adminUserId, $actionType, $targetKey, $beforeJson, $afterJson]);
+    }
+    return (int) $pdo->lastInsertId();
+}
+
 function log_compensation_audit(PDO $pdo, int $adminUserId, string $actionType, string $targetKey, $before, $after): void
 {
     try {

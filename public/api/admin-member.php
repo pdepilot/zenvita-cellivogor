@@ -5,7 +5,7 @@ if ($_SERVER['REQUEST_METHOD'] !== 'POST') {
     json_out(['ok' => false, 'error' => 'Use POST.'], 405);
 }
 
-require_user('admin');
+$admin = require_user('admin');
 $body = request_body();
 $code = trim((string) ($body['memberCode'] ?? ''));
 $name = trim((string) ($body['name'] ?? ''));
@@ -24,7 +24,7 @@ if (!in_array($status, ['active', 'inactive', 'suspended'], true)) {
 $pdo = db();
 ensure_award_rank_schema($pdo);
 
-$member = $pdo->prepare('SELECT id, parent_id, email FROM users WHERE member_code = ? AND role = \'member\'');
+$member = $pdo->prepare('SELECT id, parent_id, email, first_name, last_name, phone, package_id, personal_pv, status FROM users WHERE member_code = ? AND role = \'member\'');
 $member->execute([$code]);
 $memberRow = $member->fetch();
 if (!$memberRow) {
@@ -65,15 +65,34 @@ $awardRank = award_rank_for_generation($generation);
 
 $pdo->beginTransaction();
 try {
+    // Preserve manually adjusted personal_pv — never overwrite personal_pv with package default on profile edits.
     $pdo->prepare(
         'UPDATE users
-         SET first_name = ?, last_name = ?, email = ?, phone = ?, package_id = ?, personal_pv = ?, award_rank = ?, status = ?
+         SET first_name = ?, last_name = ?, email = ?, phone = ?, package_id = ?, award_rank = ?, status = ?
          WHERE id = ?'
-    )->execute([$first, $last, $email, $phone, $packageRow['id'], $packageRow['pv'], $awardRank, $status, $userId]);
+    )->execute([$first, $last, $email, $phone, $packageRow['id'], $awardRank, $status, $userId]);
     sync_primary_on_email_change($pdo, $userId, (string) ($memberRow['email'] ?? ''), $email);
     if (!empty($body['makePrimary'])) {
         set_primary_account_for_email($pdo, $userId);
     }
+    $beforeProfile = [
+        'name' => trim(((string) $memberRow['first_name']) . ' ' . ((string) $memberRow['last_name'])),
+        'email' => (string) ($memberRow['email'] ?? ''),
+        'phone' => (string) ($memberRow['phone'] ?? ''),
+        'package_id' => (int) $memberRow['package_id'],
+        'personal_pv' => (int) $memberRow['personal_pv'],
+        'status' => (string) $memberRow['status'],
+    ];
+    $afterProfile = [
+        'name' => $name,
+        'email' => $email,
+        'phone' => $phone,
+        'package_id' => (int) $packageRow['id'],
+        'personal_pv' => (int) $memberRow['personal_pv'],
+        'status' => $status,
+    ];
+    $reason = trim((string) ($body['reason'] ?? 'Admin member profile update'));
+    record_admin_audit($pdo, (int) $admin['id'], 'member.update_profile', $userId, 'users', (string) $userId, $code, $beforeProfile, $afterProfile, $reason);
     $pdo->commit();
 } catch (Throwable $e) {
     if ($pdo->inTransaction()) {

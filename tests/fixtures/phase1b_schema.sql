@@ -64,6 +64,9 @@ CREATE TABLE users (
   parent_id INT UNSIGNED NULL,
   binary_side ENUM('left','right') NULL,
   status ENUM('active','inactive','suspended') NOT NULL DEFAULT 'active',
+  deactivated_at DATETIME NULL,
+  deactivated_by INT UNSIGNED NULL,
+  deactivation_reason VARCHAR(255) NULL,
   personal_pv INT UNSIGNED NOT NULL DEFAULT 0,
   left_pv INT UNSIGNED NOT NULL DEFAULT 0,
   cumulative_left_pv INT UNSIGNED NOT NULL DEFAULT 0,
@@ -174,11 +177,16 @@ CREATE TABLE unilevel_purchases (
 CREATE TABLE compensation_audit_log (
   id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
   admin_user_id INT UNSIGNED NOT NULL,
+  target_user_id INT UNSIGNED NULL,
   action_type VARCHAR(60) NOT NULL,
+  entity_type VARCHAR(40) NOT NULL DEFAULT '',
+  entity_id VARCHAR(60) NOT NULL DEFAULT '',
   target_key VARCHAR(80) NOT NULL,
   before_json TEXT NULL,
   after_json TEXT NULL,
-  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP
+  reason VARCHAR(255) NOT NULL DEFAULT '',
+  created_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP,
+  KEY idx_comp_audit_target (target_user_id)
 );
 
 CREATE TABLE settings (

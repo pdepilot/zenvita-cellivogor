@@ -21,6 +21,8 @@
         package: (user.package_code || "vision").toLowerCase(),
         award_rank: user.award_rank || "Member",
         sponsor: user.sponsor_code || "",
+        placementId: user.parent_code || "",
+        binarySide: user.binary_side || "",
         role: user.role || "member",
         memberCode: user.member_code || "",
         city: user.city || "",
@@ -252,7 +254,8 @@
       ["Position", person.position],
       ["Generation", person.generation],
       ["Sponsor", person.sponsor],
-      ["Parent", person.parent],
+      ["Placement ID", person.placementId || person.parent || "—"],
+      ["Placement Side", person.binarySide || person.position || "—"],
       ["Left PV", person.leftPv == null ? "—" : person.leftPv],
       ["Right PV", person.rightPv == null ? "—" : person.rightPv]
     ];
@@ -538,7 +541,7 @@
       var empty = document.getElementById("memberEmpty");
       empty.hidden = rows.length > 0;
       grid.innerHTML = rows.map(function (person) {
-        return '<article class="member-card"><div class="member-person"><span class="person-face" aria-hidden="true">' + Z.humanFace() + '</span><div><div class="d-flex justify-content-between gap-2"><h3>' + Z.escapeHtml(person.name) + '</h3><span class="' + Z.statusClass(person.status) + '">' + Z.escapeHtml(person.status) + '</span></div><p>' + Z.escapeHtml(person.id) + "</p><p>" + Z.escapeHtml(person.package) + " · " + person.pv + " PV</p><p>Generation " + person.generation + " · " + Z.escapeHtml(person.side) + " team</p></div></div></article>";
+        return '<article class="member-card"><div class="member-person"><span class="person-face" aria-hidden="true">' + Z.humanFace() + '</span><div><div class="d-flex justify-content-between gap-2"><h3>' + Z.escapeHtml(person.name) + '</h3><span class="' + Z.statusClass(person.status) + '">' + Z.escapeHtml(person.status) + '</span></div><p>' + Z.escapeHtml(person.id) + "</p><p>" + Z.escapeHtml(person.package) + " · " + person.pv + " PV</p><p>Placement ID: " + Z.escapeHtml(person.placementId || person.parent || "—") + " · " + Z.escapeHtml(person.side) + " team · Gen " + person.generation + "</p></div></div></article>";
       }).join("");
     }
     [search, side, status].forEach(function (control) {
@@ -1135,6 +1138,12 @@
     form.country.value = person.country || "Nigeria";
     form.referralId.value = person.memberCode || "ZGV12345";
     form.sponsor.value = person.sponsor || "Not supplied";
+    if (form.placementId) {
+      form.placementId.value = person.placementId || "—";
+    }
+    if (form.placementSide) {
+      form.placementSide.value = person.binarySide ? (person.binarySide.charAt(0).toUpperCase() + person.binarySide.slice(1)) : "Root";
+    }
     form.bank.value = bank.bank;
     form.accountName.value = bank.accountName;
     form.accountNumber.value = bank.accountNumber;

@@ -9,20 +9,40 @@ ensure_pv_awards_schema($pdo);
 // Keep award ranks aligned with generation (first → end of tree).
 sync_award_ranks_by_generation($pdo);
 
+$userCols = $pdo->query('SHOW COLUMNS FROM users')->fetchAll(PDO::FETCH_COLUMN);
+$deactSel = in_array('deactivated_at', $userCols, true)
+    ? ', u.deactivated_at, u.deactivation_reason'
+    : ', NULL AS deactivated_at, NULL AS deactivation_reason';
+
 $rows = $pdo->query(
-    'SELECT u.id, u.member_code, u.email, u.phone, u.first_name, u.last_name, u.status,
+    "SELECT u.id, u.member_code, u.username, u.email, u.phone, u.first_name, u.last_name, u.status{$deactSel},
             u.personal_pv, u.left_pv, u.right_pv,
             COALESCE(u.cumulative_left_pv, 0) AS cumulative_left_pv,
             COALESCE(u.cumulative_right_pv, 0) AS cumulative_right_pv,
             u.binary_side, u.parent_id, u.created_at,
-            u.award_rank, p.name AS package_name, s.member_code AS sponsor_code, par.member_code AS parent_code
+            u.award_rank, p.name AS package_name, s.member_code AS sponsor_code, par.member_code AS parent_code,
+            COALESCE(w.available_balance, 0) AS available_balance,
+            COALESCE(w.eagle_lands_balance, 0) AS eagle_lands_balance
      FROM users u
      LEFT JOIN packages p ON p.id = u.package_id
      LEFT JOIN users s ON s.id = u.sponsor_id
      LEFT JOIN users par ON par.id = u.parent_id
-     WHERE u.role = \'member\'
-     ORDER BY u.created_at DESC, u.id DESC'
+     LEFT JOIN wallets w ON w.user_id = u.id
+     WHERE u.role = 'member'
+     ORDER BY u.created_at DESC, u.id DESC"
 )->fetchAll();
+
+$curPeriod = current_award_period();
+$monthlyByUser = [];
+if (has_monthly_awards_schema($pdo)) {
+    $mStmt = $pdo->prepare('SELECT user_id, left_pv, right_pv FROM monthly_pv_ledger WHERE period_ym = ?');
+    $mStmt->execute([$curPeriod]);
+    foreach ($mStmt->fetchAll(PDO::FETCH_ASSOC) as $mr) {
+        $ml = (int) $mr['left_pv'];
+        $mrp = (int) $mr['right_pv'];
+        $monthlyByUser[(int) $mr['user_id']] = ['period' => $curPeriod, 'left' => $ml, 'right' => $mrp, 'lesser' => min($ml, $mrp)];
+    }
+}
 
 $byId = [];
 foreach ($rows as $row) {
@@ -52,8 +72,11 @@ foreach ($rows as $row) {
     if ($generation === 0 && $rootId === null) {
         $rootId = (int) $row['id'];
     }
+    $uid = (int) $row['id'];
     $members[] = [
+        'numericId' => $uid,
         'id' => $row['member_code'],
+        'username' => $row['username'] ?: '',
         'name' => trim($row['first_name'] . ' ' . $row['last_name']),
         'email' => $row['email'] ?: '',
         'phone' => $row['phone'] ?: '',
@@ -61,16 +84,23 @@ foreach ($rows as $row) {
         'awardRank' => trim((string) ($row['award_rank'] ?? '')) ?: 'Member',
         'pv' => (int) $row['personal_pv'],
         'status' => ucfirst($row['status']),
+        'deactivatedAt' => $row['deactivated_at'] ?? null,
+        'deactivationReason' => $row['deactivation_reason'] ?? null,
         'joined' => date('d M Y', strtotime($row['created_at'])),
         'joinedAt' => date('c', strtotime($row['created_at'])),
         'sponsor' => $row['sponsor_code'] ?: '—',
         'parent' => $row['parent_code'] ?: '—',
+        'placementId' => $row['parent_code'] ?: '—',
+        'placementSide' => $generation === 0 ? 'Root' : ucfirst((string) $row['binary_side']),
         'position' => $generation === 0 ? 'Root' : ucfirst((string) $row['binary_side']),
         'generation' => $generation,
         'leftPv' => (int) $row['left_pv'],
         'rightPv' => (int) $row['right_pv'],
         'cumulativeLeftPv' => (int) ($row['cumulative_left_pv'] ?? 0),
         'cumulativeRightPv' => (int) ($row['cumulative_right_pv'] ?? 0),
+        'monthlyPv' => $monthlyByUser[$uid] ?? ['period' => $curPeriod, 'left' => 0, 'right' => 0, 'lesser' => 0],
+        'availableBalance' => round((float) ($row['available_balance'] ?? 0), 2),
+        'eagleLandsBalance' => round((float) ($row['eagle_lands_balance'] ?? 0), 2),
     ];
 }
 
@@ -208,6 +238,7 @@ if ($pending > 0) {
 
 json_out([
     'ok' => true,
+    'csrfToken' => csrf_token(),
     'members' => $members,
     'commissions' => $commissions,
     'withdrawals' => $withdrawals,

@@ -2164,10 +2164,13 @@ function current_user(): ?array
                 u.city, u.country, u.bank_name, u.account_name, u.account_number,
                 u.award_rank,
                 p.code AS package_code, p.name AS package_name,
-                s.member_code AS sponsor_code
+                s.member_code AS sponsor_code,
+                par.member_code AS parent_code,
+                par.username AS parent_username
          FROM users u
          LEFT JOIN packages p ON p.id = u.package_id
          LEFT JOIN users s ON s.id = u.sponsor_id
+         LEFT JOIN users par ON par.id = u.parent_id
          WHERE u.id = ?"
     );
     $stmt->execute([$_SESSION['user_id']]);
@@ -2211,6 +2214,8 @@ function member_tree(int $userId): array
             'generation' => $generation,
             'sponsor' => $row['sponsor_code'] ?: '-',
             'parent' => $row['parent_code'] ?: '-',
+            'placementId' => $row['parent_code'] ?: '-',
+            'binarySide' => $row['binary_side'] ? ucfirst((string) $row['binary_side']) : 'Root',
             'leftPv' => $generation === 0 ? (int) $row['left_pv'] : null,
             'rightPv' => $generation === 0 ? (int) $row['right_pv'] : null,
             'isYou' => $generation === 0,
@@ -2651,10 +2656,33 @@ function require_user(?string $role = null): array
     if (!$user) {
         json_out(['ok' => false, 'error' => 'Sign in required.'], 401);
     }
+    if (($user['status'] ?? '') === 'suspended') {
+        $_SESSION = [];
+        json_out(['ok' => false, 'error' => 'This account has been suspended or deactivated.'], 403);
+    }
     if ($role !== null && $user['role'] !== $role) {
         json_out(['ok' => false, 'error' => 'This account cannot open that area.'], 403);
     }
     return $user;
+}
+
+function csrf_token(): string
+{
+    start_session();
+    if (empty($_SESSION['csrf_token']) || !is_string($_SESSION['csrf_token'])) {
+        $_SESSION['csrf_token'] = bin2hex(random_bytes(32));
+    }
+    return $_SESSION['csrf_token'];
+}
+
+function verify_csrf_token(?string $token = null): void
+{
+    start_session();
+    $expected = (string) ($_SESSION['csrf_token'] ?? '');
+    $provided = $token ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? ($_POST['_csrf'] ?? ''));
+    if ($expected === '' || !is_string($provided) || !hash_equals($expected, $provided)) {
+        json_out(['ok' => false, 'error' => 'Invalid or missing security token. Please refresh and try again.'], 403);
+    }
 }
 
 function get_leg_under_ancestor(PDO $pdo, int $childId, int $ancestorId): ?string
