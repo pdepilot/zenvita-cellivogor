@@ -64,6 +64,7 @@ CREATE TABLE users (
   parent_id INT UNSIGNED NULL,
   binary_side ENUM('left','right') NULL,
   status ENUM('active','inactive','suspended') NOT NULL DEFAULT 'active',
+  previous_status VARCHAR(20) NULL,
   deactivated_at DATETIME NULL,
   deactivated_by INT UNSIGNED NULL,
   deactivation_reason VARCHAR(255) NULL,

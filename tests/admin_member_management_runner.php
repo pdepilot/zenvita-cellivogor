@@ -110,9 +110,10 @@ a_assert('2 & 3. Personal PV adjusted to 777 and preserved after profile edit', 
 // 4. Network PV adjustment updates target member only (no propagation to c1 or root)
 $c1LeftBefore = (int) $pdo->query('SELECT left_pv FROM users WHERE id = ' . (int) $c1['userId'])->fetchColumn();
 $netAdj = admin_adjust_network_pv($pdo, $adminId, $c2Id, ['left_pv' => 500, 'right_pv' => 300, 'cumulative_left_pv' => 1200, 'cumulative_right_pv' => 900], 'Audit sync');
+$netPartial = admin_adjust_network_pv($pdo, $adminId, $c2Id, ['left_pv' => 550], 'Partial left_pv update');
 $c1LeftAfter = (int) $pdo->query('SELECT left_pv FROM users WHERE id = ' . (int) $c1['userId'])->fetchColumn();
 $c2Row = $pdo->query("SELECT left_pv, right_pv, cumulative_left_pv, cumulative_right_pv FROM users WHERE id = $c2Id")->fetch();
-a_assert('4. Network PV adjusted on target only without upline propagation', (int) $c2Row['left_pv'] === 500 && (int) $c2Row['cumulative_right_pv'] === 900 && $c1LeftAfter === $c1LeftBefore);
+a_assert('4. Network PV adjusted on target only & partial update preserves omitted fields', (int) $c2Row['left_pv'] === 550 && (int) $c2Row['right_pv'] === 300 && (int) $c2Row['cumulative_right_pv'] === 900 && $c1LeftAfter === $c1LeftBefore);
 
 // 5 & 6. Monthly PV correction + lesser-leg MIN(left, right) + YYYY-MM validation
 $badPeriod = false;
@@ -124,6 +125,12 @@ try {
 $mAdj = admin_adjust_monthly_pv($pdo, $adminId, $c2Id, '2026-11', 2500, 1800, 'Backfill Nov PV');
 $mRead = get_monthly_leg_pv($pdo, $c2Id, '2026-11');
 a_assert('5 & 6. Monthly PV validates YYYY-MM & calculates MIN(left, right) = 1800', $badPeriod && $mAdj['after']['lesser_leg_pv'] === 1800 && $mRead['lesser'] === 1800);
+
+// 6b. Monthly PV lowering below existing award grant flags inconsistency without auto-revoking
+$pdo->exec("INSERT INTO pv_awards (id, title, description, left_pv_required, right_pv_required, lesser_leg_pv_required, cash_amount, reward_type, reward_value, material_prize, sort_order, status) VALUES (10, 'Rising Star Award', 'Monthly', 1500, 1500, 1500, 80000, 'cash', 80000, '', 1, 'active')");
+$pdo->exec("INSERT INTO pv_award_grants (award_id, user_id, period_ym, qualifying_pv, reward_type, reward_value, cash_amount, material_prize, approval_status) VALUES (10, $c2Id, '2026-11', 1800, 'cash', 80000, 80000, '', 'pending')");
+$mLower = admin_adjust_monthly_pv($pdo, $adminId, $c2Id, '2026-11', 1000, 1800, 'Correction below threshold');
+a_assert('6b. Monthly PV lowering below existing grant flags inconsistentAwards', count($mLower['inconsistentAwards']) === 1 && !empty($mLower['warning']));
 
 // 7 & 8. Wallet credits/debits + negative balance prevention
 admin_adjust_wallet($pdo, $adminId, $c2Id, 'available', 'credit', 50000.0, 'Initial admin credit');
@@ -141,9 +148,20 @@ a_assert('7 & 8. Wallet credit/debit = 40,000 and negative balance blocked', abs
 $pdo->prepare("INSERT INTO commissions (user_id, source_label, commission_type, package_name, pv, amount, status, earned_on) VALUES (?, 'Test', 'Direct Referral', 'Visionary', 100, 5000, 'Paid', CURDATE())")->execute([$c2Id]);
 $origCommId = (int) $pdo->lastInsertId();
 $commAdj = admin_adjust_commission($pdo, $adminId, $c2Id, 2500.0, 10, 'Underpaid bonus correction', $origCommId);
+$adjRow = $pdo->query('SELECT status, commission_type FROM commissions WHERE id = ' . (int) $commAdj['adjustmentCommissionId'])->fetch();
 $origAfter = $pdo->query("SELECT amount, status FROM commissions WHERE id = $origCommId")->fetch();
 $walAfterComm = (float) $pdo->query("SELECT available_balance FROM wallets WHERE user_id = $c2Id")->fetchColumn();
-a_assert('9. Historical Paid commission preserved & compensating adjustment credited wallet (42,500)', (float) $origAfter['amount'] === 5000.0 && $origAfter['status'] === 'Paid' && abs($walAfterComm - 42500.0) < 0.01);
+a_assert('9. Historical Paid commission preserved & Paid compensating adjustment credited wallet', (float) $origAfter['amount'] === 5000.0 && $origAfter['status'] === 'Paid' && $adjRow['status'] === 'Paid' && $adjRow['commission_type'] === 'Adjustment' && abs($walAfterComm - 42500.0) < 0.01);
+
+// 9b. Commission adjustment fails safely if wallet row does not exist
+$pdo->exec("INSERT INTO users (id, member_code, username, email, is_primary, primary_email, password_hash, first_name, role, status) VALUES (99, 'ZGV00099', 'nowallet', 'nw@test.local', 1, 'nw@test.local', 'hash', 'NoWallet', 'member', 'active')");
+$missingWalletBlocked = false;
+try {
+    admin_adjust_commission($pdo, $adminId, 99, 500.0, 0, 'Should fail without wallet');
+} catch (RuntimeException $e) {
+    $missingWalletBlocked = $e->getMessage() === 'WALLET_NOT_FOUND';
+}
+a_assert('9b. Commission adjustment rejects missing wallet row', $missingWalletBlocked);
 
 // 10 & 11. Pending withdrawal edit (60/40 split + wallet reconciliation) & protection of Approved/Paid withdrawals
 // Secondary account shares email with c2 (Primary)
@@ -160,8 +178,20 @@ $wdId = (int) $wdRes['withdrawalId'];
 $wdEdit = admin_edit_pending_withdrawal($pdo, $adminId, $wdId, 9000.0, 'Member requested lower amount');
 $c2WalAfterWdEdit = $pdo->query("SELECT available_balance, eagle_lands_balance FROM wallets WHERE user_id = $c2Id")->fetch();
 $wdTxAmt = (float) $pdo->query("SELECT amount FROM transactions WHERE withdrawal_id = $wdId AND tx_type = 'Withdrawal'")->fetchColumn();
+$resTxAmt = (float) $pdo->query("SELECT amount FROM transactions WHERE withdrawal_id = $wdId AND tx_type = 'Eagle land and Homes LTD'")->fetchColumn();
 $expectedAvailAfterWdEdit = round($walBeforeWd - 15000.0, 2);
-a_assert('10. Pending withdrawal edit reconciles 60/40 split, payer wallet, & tx (-9,000)', abs((float) $c2WalAfterWdEdit['available_balance'] - $expectedAvailAfterWdEdit) < 0.01 && abs((float) $c2WalAfterWdEdit['eagle_lands_balance'] - 6000.0) < 0.01 && abs($wdTxAmt - (-9000.0)) < 0.01);
+a_assert('10. Pending withdrawal edit reconciles 60/40 split, payer wallet, cash tx (-9,000), & reserve tx (-6,000)', abs((float) $c2WalAfterWdEdit['available_balance'] - $expectedAvailAfterWdEdit) < 0.01 && abs((float) $c2WalAfterWdEdit['eagle_lands_balance'] - 6000.0) < 0.01 && abs($wdTxAmt - (-9000.0)) < 0.01 && abs($resTxAmt - (-6000.0)) < 0.01);
+
+// 10b. Missing linked withdrawal transaction rolls back edit explicitly
+$pdo->exec("DELETE FROM transactions WHERE withdrawal_id = $wdId AND tx_type = 'Withdrawal'");
+$missingWdTxBlocked = false;
+try {
+    admin_edit_pending_withdrawal($pdo, $adminId, $wdId, 7500.0, 'Should fail when tx missing');
+} catch (RuntimeException $e) {
+    $missingWdTxBlocked = $e->getMessage() === 'WITHDRAWAL_TX_MISSING_OR_AMBIGUOUS';
+}
+$wdAmtStill = (float) $pdo->query("SELECT amount FROM withdrawals WHERE id = $wdId")->fetchColumn();
+a_assert('10b. Missing linked withdrawal tx rejects edit and rolls back', $missingWdTxBlocked && abs($wdAmtStill - 9000.0) < 0.01);
 
 // Approve withdrawal, then verify edit is blocked!
 $pdo->prepare("UPDATE withdrawals SET status = 'Approved' WHERE id = ?")->execute([$wdId]);
@@ -173,12 +203,42 @@ try {
 }
 a_assert('11. Approved/Paid withdrawals cannot be edited', $approvedBlocked);
 
-// 12 & 13. Member deactivation & reactivation preserves financial/placement history
+// 12 & 13. Member deactivation & reactivation edge cases
 admin_set_member_active_state($pdo, $adminId, $c2Id, false, 'Compliance review');
-$c2Deact = $pdo->query("SELECT status, deactivated_at, parent_id, sponsor_id FROM users WHERE id = $c2Id")->fetch();
+$c2Deact = $pdo->query("SELECT status, previous_status, deactivated_at, parent_id, sponsor_id FROM users WHERE id = $c2Id")->fetch();
+$repeatDeactBlocked = false;
+try {
+    admin_set_member_active_state($pdo, $adminId, $c2Id, false, 'Duplicate deactivate');
+} catch (RuntimeException $e) {
+    $repeatDeactBlocked = $e->getMessage() === 'ALREADY_DEACTIVATED';
+}
 admin_set_member_active_state($pdo, $adminId, $c2Id, true, 'Review cleared');
-$c2React = $pdo->query("SELECT status, deactivated_at, parent_id, sponsor_id FROM users WHERE id = $c2Id")->fetch();
-a_assert('12 & 13. Deactivation & reactivation preserve placement/sponsor/history', $c2Deact['status'] === 'suspended' && !empty($c2Deact['deactivated_at']) && $c2React['status'] === 'active' && empty($c2React['deactivated_at']) && (int) $c2React['parent_id'] === (int) $c1['userId']);
+$c2React = $pdo->query("SELECT status, previous_status, deactivated_at, parent_id, sponsor_id FROM users WHERE id = $c2Id")->fetch();
+a_assert('12 & 13a. Active member deactivate/reactivate & repeated deactivation blocked', $c2Deact['status'] === 'suspended' && $c2Deact['previous_status'] === 'active' && !empty($c2Deact['deactivated_at']) && $repeatDeactBlocked && $c2React['status'] === 'active' && empty($c2React['deactivated_at']) && (int) $c2React['parent_id'] === (int) $c1['userId']);
+
+// 13b. Previously inactive member restores to 'inactive' (not 'active')
+$pdo->exec("UPDATE users SET status = 'inactive' WHERE id = $secId");
+admin_set_member_active_state($pdo, $adminId, $secId, false, 'Deactivate inactive member');
+admin_set_member_active_state($pdo, $adminId, $secId, true, 'Reactivate back to inactive');
+$secStatusRestored = (string) $pdo->query("SELECT status FROM users WHERE id = $secId")->fetchColumn();
+a_assert('13b. Previously inactive member restores to inactive', $secStatusRestored === 'inactive');
+
+// 13c. Independently suspended member (no deactivated_at) cannot be deactivated or reactivated here
+$pdo->exec("UPDATE users SET status = 'suspended', previous_status = NULL, deactivated_at = NULL WHERE id = $secId");
+$indepReactBlocked = false;
+$indepDeactBlocked = false;
+try {
+    admin_set_member_active_state($pdo, $adminId, $secId, true, 'Should not reactivate independent suspension');
+} catch (RuntimeException $e) {
+    $indepReactBlocked = $e->getMessage() === 'NOT_ADMIN_DEACTIVATED';
+}
+try {
+    admin_set_member_active_state($pdo, $adminId, $secId, false, 'Should not overwrite independent suspension');
+} catch (RuntimeException $e) {
+    $indepDeactBlocked = $e->getMessage() === 'ALREADY_SUSPENDED_INDEPENDENTLY';
+}
+$secStillSusp = (string) $pdo->query("SELECT status FROM users WHERE id = $secId")->fetchColumn();
+a_assert('13c. Independently suspended member cannot be reactivated or overwritten', $indepReactBlocked && $indepDeactBlocked && $secStillSusp === 'suspended');
 
 // 14. Audit failure rolls back the corresponding financial/PV adjustment!
 $balBeforeAuditFail = (float) $pdo->query("SELECT available_balance FROM wallets WHERE user_id = $c2Id")->fetchColumn();

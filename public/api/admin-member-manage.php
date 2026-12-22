@@ -140,12 +140,25 @@ try {
             json_out(admin_adjust_personal_pv($pdo, (int) $admin['id'], $memberId, (int) $newPv, $reason));
 
         case 'adjust_network_pv':
-            $vals = [
-                'left_pv' => (int) ($body['leftPv'] ?? 0),
-                'right_pv' => (int) ($body['rightPv'] ?? 0),
-                'cumulative_left_pv' => (int) ($body['cumulativeLeftPv'] ?? 0),
-                'cumulative_right_pv' => (int) ($body['cumulativeRightPv'] ?? 0),
+            $fieldMap = [
+                'leftPv' => 'left_pv',
+                'rightPv' => 'right_pv',
+                'cumulativeLeftPv' => 'cumulative_left_pv',
+                'cumulativeRightPv' => 'cumulative_right_pv',
             ];
+            $vals = [];
+            foreach ($fieldMap as $inKey => $dbCol) {
+                if (array_key_exists($inKey, $body) && $body[$inKey] !== null && $body[$inKey] !== '') {
+                    $parsed = filter_var($body[$inKey], FILTER_VALIDATE_INT);
+                    if ($parsed === false || $parsed < 0) {
+                        json_out(['ok' => false, 'error' => 'All network PV values must be non-negative integers.'], 422);
+                    }
+                    $vals[$dbCol] = (int) $parsed;
+                }
+            }
+            if ($vals === []) {
+                json_out(['ok' => false, 'error' => 'Provide at least one network PV value to adjust.'], 422);
+            }
             json_out(admin_adjust_network_pv($pdo, (int) $admin['id'], $memberId, $vals, $reason));
 
         case 'adjust_monthly_pv':
@@ -194,7 +207,16 @@ try {
         'NO_ADJUSTMENT_SPECIFIED' => ['Specify an amount or PV adjustment.', 422],
         'WITHDRAWAL_NOT_FOUND' => ['Withdrawal request not found.', 404],
         'WITHDRAWAL_NOT_PENDING' => ['Only pending withdrawal requests can be edited.', 422],
-        'WALLET_NOT_FOUND' => ['Payer wallet not found.', 404],
+        'WITHDRAWAL_TX_MISSING_OR_AMBIGUOUS' => ['Linked cash withdrawal transaction is missing or ambiguous; adjustment rolled back.', 422],
+        'RESERVE_TX_MISSING_OR_AMBIGUOUS' => ['Linked Eagle Lands reserve transaction is missing or ambiguous; adjustment rolled back.', 422],
+        'WITHDRAWAL_AUDIT_SCHEMA_MISSING' => ['Withdrawal audit columns are not migrated yet.', 503],
+        'AUDIT_SCHEMA_MISSING' => ['Structured audit log schema is not migrated yet.', 503],
+        'DEACTIVATION_SCHEMA_MISSING' => ['Deactivation schema is not migrated yet.', 503],
+        'ALREADY_DEACTIVATED' => ['This account is already deactivated.', 422],
+        'ALREADY_SUSPENDED_INDEPENDENTLY' => ['This account was independently suspended and cannot be deactivated via this action.', 422],
+        'NOT_ADMIN_DEACTIVATED' => ['Only accounts deactivated through Admin Member Management can be reactivated here.', 422],
+        'WALLET_NOT_FOUND' => ['Wallet not found.', 404],
+        'WALLET_UPDATE_FAILED' => ['Wallet update failed.', 500],
     ];
     $err = $map[$e->getMessage()] ?? [$e->getMessage(), 422];
     json_out(['ok' => false, 'error' => $err[0]], $err[1]);

@@ -19,38 +19,21 @@ $pdo = db();
 $rollback = in_array('--rollback', $argv ?? [], true);
 
 if ($rollback) {
-    fwrite(STDOUT, "Rolling back admin member management migration (preserving all historical rows)...\n");
-    $userCols = $pdo->query('SHOW COLUMNS FROM users')->fetchAll(PDO::FETCH_COLUMN);
-    foreach (['deactivation_reason', 'deactivated_by', 'deactivated_at'] as $col) {
-        if (in_array($col, $userCols, true)) {
-            $pdo->exec("ALTER TABLE users DROP COLUMN `$col`");
-            fwrite(STDOUT, "Dropped users.$col.\n");
-        }
-    }
-
-    $hasAudit = (bool) $pdo->query("SHOW TABLES LIKE 'compensation_audit_log'")->fetchColumn();
-    if ($hasAudit) {
-        $hasIdx = (bool) $pdo->query("SHOW INDEX FROM compensation_audit_log WHERE Key_name = 'idx_comp_audit_target'")->fetchAll();
-        if ($hasIdx) {
-            $pdo->exec('ALTER TABLE compensation_audit_log DROP INDEX idx_comp_audit_target');
-        }
-        $auditCols = $pdo->query('SHOW COLUMNS FROM compensation_audit_log')->fetchAll(PDO::FETCH_COLUMN);
-        foreach (['reason', 'entity_id', 'entity_type', 'target_user_id'] as $col) {
-            if (in_array($col, $auditCols, true)) {
-                $pdo->exec("ALTER TABLE compensation_audit_log DROP COLUMN `$col`");
-                fwrite(STDOUT, "Dropped compensation_audit_log.$col.\n");
-            }
-        }
-    }
-
-    fwrite(STDOUT, "Rollback complete.\n");
+    // Safe rollback: retain additive audit and deactivation schema/columns so real
+    // administrative history (reasons, target_user_id, entity_type, entity_id, previous_status)
+    // is never destroyed during an ordinary code rollback.
+    fwrite(STDOUT, "Safe rollback complete: additive audit and deactivation schema retained to preserve administrative history.\n");
     exit(0);
 }
 
 // 1. Add deactivation metadata columns to users (reusing existing status ENUM)
 $userCols = $pdo->query('SHOW COLUMNS FROM users')->fetchAll(PDO::FETCH_COLUMN);
+if (!in_array('previous_status', $userCols, true)) {
+    $pdo->exec('ALTER TABLE users ADD COLUMN previous_status VARCHAR(20) NULL AFTER status');
+    fwrite(STDOUT, "Added users.previous_status.\n");
+}
 if (!in_array('deactivated_at', $userCols, true)) {
-    $pdo->exec('ALTER TABLE users ADD COLUMN deactivated_at DATETIME NULL AFTER status');
+    $pdo->exec('ALTER TABLE users ADD COLUMN deactivated_at DATETIME NULL AFTER previous_status');
     fwrite(STDOUT, "Added users.deactivated_at.\n");
 }
 if (!in_array('deactivated_by', $userCols, true)) {

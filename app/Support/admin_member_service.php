@@ -154,8 +154,28 @@ function admin_adjust_monthly_pv(PDO $pdo, int $adminId, int $memberId, string $
 
         record_admin_audit($pdo, $adminId, 'member.adjust_monthly_pv', $memberId, 'monthly_pv_ledger', $memberId . ':' . $periodYm, (string) $user['member_code'], $before, $after, $reason);
 
+        // Identify any existing grants in this period whose threshold exceeds the corrected lesser-leg PV (do not auto-revoke).
+        $inconsistentAwards = [];
+        if (has_monthly_awards_schema($pdo)) {
+            $newLesser = min($leftPv, $rightPv);
+            $gStmt = $pdo->prepare(
+                'SELECT g.id AS grant_id, g.award_id, a.title, a.lesser_leg_pv_required, g.approval_status
+                 FROM pv_award_grants g
+                 JOIN pv_awards a ON a.id = g.award_id
+                 WHERE g.user_id = ? AND g.period_ym = ? AND a.lesser_leg_pv_required > ?'
+            );
+            $gStmt->execute([$memberId, $periodYm, $newLesser]);
+            $inconsistentAwards = $gStmt->fetchAll(PDO::FETCH_ASSOC);
+        }
+
         $pdo->commit();
-        return ['ok' => true, 'before' => $before, 'after' => $after];
+        return [
+            'ok' => true,
+            'before' => $before,
+            'after' => $after,
+            'inconsistentAwards' => $inconsistentAwards,
+            'warning' => $inconsistentAwards !== [] ? 'Existing monthly award grant(s) exceed the corrected lesser-leg PV and require administrative review.' : null,
+        ];
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) {
             $pdo->rollBack();
@@ -315,13 +335,17 @@ function admin_adjust_commission(
 
         $wStmt = $pdo->prepare('SELECT available_balance FROM wallets WHERE user_id = ? LIMIT 1 FOR UPDATE');
         $wStmt->execute([$memberId]);
-        $currBal = round((float) ($wStmt->fetchColumn() ?: 0), 2);
+        $wRow = $wStmt->fetch(PDO::FETCH_ASSOC);
+        if (!$wRow) {
+            throw new RuntimeException('WALLET_NOT_FOUND');
+        }
+        $currBal = round((float) $wRow['available_balance'], 2);
         $newBal = round($currBal + $amountDelta, 2);
         if ($newBal < 0) {
             throw new RuntimeException('NEGATIVE_BALANCE_FORBIDDEN');
         }
 
-        // Insert compensating commission record (never silently rewrite historical Paid/Approved rows)
+        // Insert compensating commission record with status='Paid' so it can never be re-credited by any approval/payout workflow.
         $sourceLabel = $origRow
             ? ('Compensating adj #' . (int) $origRow['id'] . ': ' . mb_substr($reason, 0, 70))
             : ('Admin adjustment: ' . mb_substr($reason, 0, 90));
@@ -329,23 +353,27 @@ function admin_adjust_commission(
 
         $pdo->prepare(
             'INSERT INTO commissions (user_id, source_label, commission_type, package_name, pv, amount, status, earned_on)
-             VALUES (?, ?, \'Adjustment\', ?, ?, ?, \'Approved\', CURDATE())'
+             VALUES (?, ?, \'Adjustment\', ?, ?, ?, \'Paid\', CURDATE())'
         )->execute([$memberId, $sourceLabel, $pkgName, $pvDelta, $amountDelta]);
         $adjCommId = (int) $pdo->lastInsertId();
 
         if ($amountDelta !== 0.0) {
-            $pdo->prepare('UPDATE wallets SET available_balance = ? WHERE user_id = ?')->execute([$newBal, $memberId]);
+            $wUpd = $pdo->prepare('UPDATE wallets SET available_balance = ? WHERE user_id = ?');
+            $wUpd->execute([$newBal, $memberId]);
+            if ($wUpd->rowCount() !== 1) {
+                throw new RuntimeException('WALLET_UPDATE_FAILED');
+            }
             $ref = 'TX-CADJ-' . date('ymd') . '-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 6));
             $desc = 'Commission adjustment: ' . mb_substr($reason, 0, 120);
             if ($hasAudit) {
                 $pdo->prepare(
                     'INSERT INTO transactions (user_id, payer_user_id, beneficiary_user_id, reference, tx_type, description, amount, status, tx_date)
-                     VALUES (?, ?, ?, ?, \'Commission\', ?, ?, \'Approved\', CURDATE())'
+                     VALUES (?, ?, ?, ?, \'Commission\', ?, ?, \'Paid\', CURDATE())'
                 )->execute([$memberId, $amountDelta < 0 ? $memberId : null, $memberId, $ref, $desc, $amountDelta]);
             } else {
                 $pdo->prepare(
                     'INSERT INTO transactions (user_id, reference, tx_type, description, amount, status, tx_date)
-                     VALUES (?, ?, \'Commission\', ?, ?, \'Approved\', CURDATE())'
+                     VALUES (?, ?, \'Commission\', ?, ?, \'Paid\', CURDATE())'
                 )->execute([$memberId, $ref, $desc, $amountDelta]);
             }
         }
@@ -356,7 +384,7 @@ function admin_adjust_commission(
         ];
         $after = [
             'wallet_available' => $newBal,
-            'compensating_commission' => ['id' => $adjCommId, 'amount' => $amountDelta, 'pv' => $pvDelta, 'status' => 'Approved'],
+            'compensating_commission' => ['id' => $adjCommId, 'amount' => $amountDelta, 'pv' => $pvDelta, 'status' => 'Paid'],
         ];
 
         record_admin_audit($pdo, $adminId, 'member.adjust_commission', $memberId, 'commissions', (string) $adjCommId, (string) $user['member_code'], $before, $after, $reason);
@@ -384,7 +412,9 @@ function admin_edit_pending_withdrawal(PDO $pdo, int $adminId, int $withdrawalId
 
     $wdCols = $pdo->query('SHOW COLUMNS FROM withdrawals')->fetchAll(PDO::FETCH_COLUMN);
     $hasWdPayer = in_array('payer_user_id', $wdCols, true);
-    $hasAudit = has_audit_trail_columns($pdo);
+    if (!has_audit_trail_columns($pdo)) {
+        throw new RuntimeException('WITHDRAWAL_AUDIT_SCHEMA_MISSING');
+    }
 
     $pdo->beginTransaction();
     try {
@@ -402,6 +432,28 @@ function admin_edit_pending_withdrawal(PDO $pdo, int $adminId, int $withdrawalId
         $beneficiaryId = (int) $wd['user_id'];
         $payerId = (int) (($hasWdPayer && !empty($wd['payer_user_id'])) ? $wd['payer_user_id'] : $beneficiaryId);
 
+        // Lock and verify linked cash transaction exists uniquely
+        $cashTxStmt = $pdo->prepare("SELECT id, amount FROM transactions WHERE withdrawal_id = ? AND tx_type = 'Withdrawal' AND status = 'Pending' FOR UPDATE");
+        $cashTxStmt->execute([$withdrawalId]);
+        $cashTxRows = $cashTxStmt->fetchAll(PDO::FETCH_ASSOC);
+        if (count($cashTxRows) !== 1) {
+            throw new RuntimeException('WITHDRAWAL_TX_MISSING_OR_AMBIGUOUS');
+        }
+        $cashTxId = (int) $cashTxRows[0]['id'];
+
+        $oldCash = round((float) $wd['amount'], 2);
+        $oldRes = round((float) ($wd['reserved_amount'] ?? 0), 2);
+        $resTxId = null;
+        if ($oldRes > 0) {
+            $resTxStmt = $pdo->prepare("SELECT id, amount FROM transactions WHERE withdrawal_id = ? AND tx_type = 'Eagle land and Homes LTD' AND amount < 0 FOR UPDATE");
+            $resTxStmt->execute([$withdrawalId]);
+            $resTxRows = $resTxStmt->fetchAll(PDO::FETCH_ASSOC);
+            if (count($resTxRows) !== 1) {
+                throw new RuntimeException('RESERVE_TX_MISSING_OR_AMBIGUOUS');
+            }
+            $resTxId = (int) $resTxRows[0]['id'];
+        }
+
         $bStmt = $pdo->prepare(
             "SELECT u.*, p.code AS package_code
              FROM users u
@@ -415,10 +467,7 @@ function admin_edit_pending_withdrawal(PDO $pdo, int $adminId, int $withdrawalId
         }
 
         $newSplit = withdrawal_split($newCashAmount, $beneficiary);
-        $oldCash = round((float) $wd['amount'], 2);
-        $oldRes = round((float) ($wd['reserved_amount'] ?? 0), 2);
         $oldTotal = round($oldCash + $oldRes, 2);
-
         $newCash = round((float) $newSplit['cash'], 2);
         $newRes = round((float) $newSplit['reserved'], 2);
         $newTotal = round($newCash + $newRes, 2);
@@ -441,29 +490,28 @@ function admin_edit_pending_withdrawal(PDO $pdo, int $adminId, int $withdrawalId
             throw new RuntimeException('NEGATIVE_BALANCE_FORBIDDEN');
         }
 
-        $pdo->prepare('UPDATE wallets SET available_balance = ?, eagle_lands_balance = ? WHERE user_id = ?')
-            ->execute([$newAvail, $newEagle, $payerId]);
+        $wUpd = $pdo->prepare('UPDATE wallets SET available_balance = ?, eagle_lands_balance = ? WHERE user_id = ?');
+        $wUpd->execute([$newAvail, $newEagle, $payerId]);
+        if ($wUpd->rowCount() !== 1) {
+            throw new RuntimeException('WALLET_UPDATE_FAILED');
+        }
 
         $pdo->prepare('UPDATE withdrawals SET amount = ?, reserved_amount = ? WHERE id = ?')
             ->execute([$newCash, $newRes, $withdrawalId]);
 
-        if ($hasAudit) {
-            $updCashTx = $pdo->prepare("UPDATE transactions SET amount = ? WHERE withdrawal_id = ? AND tx_type = 'Withdrawal' AND status = 'Pending'");
-            $updCashTx->execute([-$newCash, $withdrawalId]);
-            if ($updCashTx->rowCount() === 0) {
-                $pdo->prepare(
-                    "UPDATE transactions SET amount = ? WHERE user_id = ? AND tx_type = 'Withdrawal' AND amount = ? AND status = 'Pending' AND tx_date = ? LIMIT 1"
-                )->execute([-$newCash, $payerId, -$oldCash, $wd['requested_on']]);
-            }
+        $pdo->prepare('UPDATE transactions SET amount = ? WHERE id = ?')
+            ->execute([-$newCash, $cashTxId]);
 
-            if ($oldRes > 0 || $newRes > 0) {
-                $updResTx = $pdo->prepare("UPDATE transactions SET amount = ? WHERE withdrawal_id = ? AND tx_type = 'Eagle land and Homes LTD' AND amount < 0");
-                $updResTx->execute([-$newRes, $withdrawalId]);
-            }
-        } else {
+        if ($resTxId !== null) {
+            $pdo->prepare('UPDATE transactions SET amount = ? WHERE id = ?')
+                ->execute([-$newRes, $resTxId]);
+        } elseif ($newRes > 0) {
+            $eagleRef = 'TX-' . date('ymd') . '-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 6));
+            $reserveDesc = 'Reserved for Eagle land and Homes LTD (' . (int) ($newSplit['reservePercent'] ?? 40) . '%)';
             $pdo->prepare(
-                "UPDATE transactions SET amount = ? WHERE user_id = ? AND tx_type = 'Withdrawal' AND amount = ? AND status = 'Pending' AND tx_date = ? LIMIT 1"
-            )->execute([-$newCash, $payerId, -$oldCash, $wd['requested_on']]);
+                'INSERT INTO transactions (user_id, payer_user_id, beneficiary_user_id, withdrawal_id, reference, tx_type, description, amount, status, tx_date)
+                 VALUES (?, ?, ?, ?, ?, \'Eagle land and Homes LTD\', ?, ?, \'Approved\', CURDATE())'
+            )->execute([$payerId, $payerId, $beneficiaryId, $withdrawalId, $eagleRef, $reserveDesc, -$newRes]);
         }
 
         $before = ['amount' => $oldCash, 'reserved_amount' => $oldRes, 'payer_available' => $avail, 'payer_eagle_lands' => $eagle];
@@ -490,35 +538,46 @@ function admin_set_member_active_state(PDO $pdo, int $adminId, int $memberId, bo
     $pdo->beginTransaction();
     try {
         $userCols = $pdo->query('SHOW COLUMNS FROM users')->fetchAll(PDO::FETCH_COLUMN);
-        $hasDeactCols = in_array('deactivated_at', $userCols, true);
-        $selExtra = $hasDeactCols ? ', deactivated_at, deactivated_by, deactivation_reason' : '';
-        $stmt = $pdo->prepare("SELECT id, member_code, status{$selExtra} FROM users WHERE id = ? AND role = 'member' LIMIT 1 FOR UPDATE");
+        if (!in_array('previous_status', $userCols, true) || !in_array('deactivated_at', $userCols, true)) {
+            throw new RuntimeException('DEACTIVATION_SCHEMA_MISSING');
+        }
+        $stmt = $pdo->prepare("SELECT id, member_code, status, previous_status, deactivated_at FROM users WHERE id = ? AND role = 'member' LIMIT 1 FOR UPDATE");
         $stmt->execute([$memberId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         if (!$row) {
             throw new RuntimeException('MEMBER_NOT_FOUND');
         }
 
+        $currStatus = (string) $row['status'];
         $before = [
-            'status' => (string) $row['status'],
+            'status' => $currStatus,
+            'previous_status' => $row['previous_status'] ?? null,
             'deactivated_at' => $row['deactivated_at'] ?? null,
         ];
 
-        $newStatus = $active ? 'active' : 'suspended';
-        if ($hasDeactCols) {
-            if ($active) {
-                $pdo->prepare("UPDATE users SET status = 'active', deactivated_at = NULL, deactivated_by = NULL, deactivation_reason = NULL WHERE id = ?")
-                    ->execute([$memberId]);
-            } else {
-                $pdo->prepare("UPDATE users SET status = 'suspended', deactivated_at = NOW(), deactivated_by = ?, deactivation_reason = ? WHERE id = ?")
-                    ->execute([$adminId, mb_substr($reason, 0, 255), $memberId]);
+        if ($active) {
+            // Only restore accounts that were deactivated via this admin management feature.
+            if ($currStatus !== 'suspended' || empty($row['deactivated_at']) || !in_array($row['previous_status'], ['active', 'inactive'], true)) {
+                throw new RuntimeException('NOT_ADMIN_DEACTIVATED');
             }
+            $restoredStatus = (string) $row['previous_status'];
+            $pdo->prepare("UPDATE users SET status = ?, previous_status = NULL, deactivated_at = NULL, deactivated_by = NULL, deactivation_reason = NULL WHERE id = ?")
+                ->execute([$restoredStatus, $memberId]);
+            $after = ['status' => $restoredStatus, 'deactivated' => false];
+            $actionType = 'member.reactivate';
         } else {
-            $pdo->prepare('UPDATE users SET status = ? WHERE id = ?')->execute([$newStatus, $memberId]);
+            if ($currStatus === 'suspended') {
+                if (!empty($row['deactivated_at'])) {
+                    throw new RuntimeException('ALREADY_DEACTIVATED');
+                }
+                throw new RuntimeException('ALREADY_SUSPENDED_INDEPENDENTLY');
+            }
+            $pdo->prepare("UPDATE users SET status = 'suspended', previous_status = ?, deactivated_at = NOW(), deactivated_by = ?, deactivation_reason = ? WHERE id = ?")
+                ->execute([$currStatus, $adminId, mb_substr($reason, 0, 255), $memberId]);
+            $after = ['status' => 'suspended', 'previous_status' => $currStatus, 'deactivated' => true];
+            $actionType = 'member.deactivate';
         }
 
-        $after = ['status' => $newStatus, 'deactivated' => !$active];
-        $actionType = $active ? 'member.reactivate' : 'member.deactivate';
         record_admin_audit($pdo, $adminId, $actionType, $memberId, 'users', (string) $memberId, (string) $row['member_code'], $before, $after, $reason);
 
         $pdo->commit();

@@ -568,30 +568,28 @@ function record_admin_audit(
     $afterJson = $after !== null ? json_encode(sanitize_audit_payload($after), JSON_UNESCAPED_UNICODE) : null;
 
     $cols = $pdo->query('SHOW COLUMNS FROM compensation_audit_log')->fetchAll(PDO::FETCH_COLUMN);
-    if (in_array('target_user_id', $cols, true) && in_array('reason', $cols, true)) {
-        $stmt = $pdo->prepare(
-            'INSERT INTO compensation_audit_log
-                (admin_user_id, target_user_id, action_type, entity_type, entity_id, target_key, before_json, after_json, reason)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
-        );
-        $stmt->execute([
-            $adminUserId,
-            $targetUserId,
-            $actionType,
-            $entityType,
-            $entityId,
-            $targetKey,
-            $beforeJson,
-            $afterJson,
-            mb_substr($reasonClean, 0, 255),
-        ]);
-    } else {
-        $stmt = $pdo->prepare(
-            'INSERT INTO compensation_audit_log (admin_user_id, action_type, target_key, before_json, after_json)
-             VALUES (?, ?, ?, ?, ?)'
-        );
-        $stmt->execute([$adminUserId, $actionType, $targetKey, $beforeJson, $afterJson]);
+    $requiredCols = ['target_user_id', 'entity_type', 'entity_id', 'reason'];
+    foreach ($requiredCols as $reqCol) {
+        if (!in_array($reqCol, $cols, true)) {
+            throw new RuntimeException('AUDIT_SCHEMA_MISSING');
+        }
     }
+    $stmt = $pdo->prepare(
+        'INSERT INTO compensation_audit_log
+            (admin_user_id, target_user_id, action_type, entity_type, entity_id, target_key, before_json, after_json, reason)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+    );
+    $stmt->execute([
+        $adminUserId,
+        $targetUserId,
+        $actionType,
+        $entityType,
+        $entityId,
+        $targetKey,
+        $beforeJson,
+        $afterJson,
+        mb_substr($reasonClean, 0, 255),
+    ]);
     return (int) $pdo->lastInsertId();
 }
 
