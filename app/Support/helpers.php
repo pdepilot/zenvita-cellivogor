@@ -2282,8 +2282,8 @@ function ensure_eagle_lands_schema(?PDO $pdo = null): void
     );
     foreach ([
         'withdraw_day' => 'saturday',
-        'withdraw_cash_percent' => '40',
-        'withdraw_reserve_percent' => '60',
+        'withdraw_cash_percent' => '60',
+        'withdraw_reserve_percent' => '40',
     ] as $key => $value) {
         $stmt->execute([$key, $value]);
     }
@@ -2595,13 +2595,13 @@ function package_uses_eagle_lands_split(?array $user = null): bool
 function withdrawal_policy(?array $user = null): array
 {
     ensure_eagle_lands_schema();
-    $cashPercent = max(0, min(100, (float) setting('withdraw_cash_percent', '40')));
-    $reservePercent = max(0, min(100, (float) setting('withdraw_reserve_percent', '60')));
+    $cashPercent = max(0, min(100, (float) setting('withdraw_cash_percent', '60')));
+    $reservePercent = max(0, min(100, (float) setting('withdraw_reserve_percent', '40')));
     if ($cashPercent <= 0) {
-        $cashPercent = 40;
+        $cashPercent = 60;
     }
     if ($reservePercent <= 0) {
-        $reservePercent = 60;
+        $reservePercent = 40;
     }
     $now = new DateTimeImmutable('now', app_timezone());
     $isSaturday = ((int) $now->format('N')) === 6;
@@ -3620,7 +3620,7 @@ function process_member_withdrawal(
         $cashRef = 'TX-' . date('ymd') . '-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 6));
         $beneficiaryLabel = trim((string) ($beneficiaryUser['member_code'] ?: $beneficiaryUser['username']));
         $cashLabel = !empty($split['eagleLandsSplit'])
-            ? 'Cash withdrawal request (40%)'
+            ? 'Cash withdrawal request (60%)'
             : 'Cash withdrawal request';
         if ($payerId !== $beneficiaryId && $beneficiaryLabel !== '') {
             $cashLabel .= ' (' . $beneficiaryLabel . ')';
@@ -3641,7 +3641,7 @@ function process_member_withdrawal(
         $eagleRef = null;
         if ($split['reserved'] > 0) {
             $eagleRef = 'TX-' . date('ymd') . '-' . strtoupper(substr(bin2hex(random_bytes(3)), 0, 6));
-            $reserveDesc = 'Reserved for Eagle land and Homes LTD (60%)';
+            $reserveDesc = 'Reserved for Eagle land and Homes LTD (40%)';
             if ($payerId !== $beneficiaryId && $beneficiaryLabel !== '') {
                 $reserveDesc .= ' (' . $beneficiaryLabel . ')';
             }
@@ -3694,7 +3694,7 @@ function process_member_withdrawal(
                 'date' => date('d M Y'),
                 'id' => $eagleRef,
                 'type' => 'Eagle land and Homes LTD',
-                'description' => $reserveDesc ?? 'Reserved for Eagle land and Homes LTD (60%)',
+                'description' => $reserveDesc ?? 'Reserved for Eagle land and Homes LTD (40%)',
                 'amount' => -$split['reserved'],
                 'status' => 'Approved',
             ];

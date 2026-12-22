@@ -30,7 +30,7 @@ if (!in_array('reserved_amount', $wdCols, true)) {
 
 $pdo->prepare(
     "INSERT INTO settings (setting_key, setting_value)
-     VALUES ('withdraw_day', 'saturday'), ('withdraw_cash_percent', '40'), ('withdraw_reserve_percent', '60')
+     VALUES ('withdraw_day', 'saturday'), ('withdraw_cash_percent', '60'), ('withdraw_reserve_percent', '40')
      ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)"
 )->execute();
 

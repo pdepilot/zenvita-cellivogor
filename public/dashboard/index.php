@@ -95,8 +95,8 @@
           <article class="wallet-card"><span>Unilevel Earnings Wallet</span><strong id="sumIndirect">…</strong><a href="commissions#indirect">Click here for more details</a></article>
         </section>
         <section class="wallet-row">
-          <article class="wallet-card"><span id="statWithdrawableLabel">Withdrawable (40%)</span><strong id="statWithdrawable">…</strong><a href="withdrawals">Saturdays only</a></article>
-          <article class="wallet-card"><span id="statEagleLandsLabel">Eagle land and Homes LTD Reserve (60%)</span><strong id="statEagleLands">…</strong><a href="eagle-lands">Open Eagle land and Homes LTD</a></article>
+          <article class="wallet-card"><span id="statWithdrawableLabel">Withdrawable (60%)</span><strong id="statWithdrawable">…</strong><a href="withdrawals">Saturdays only</a></article>
+          <article class="wallet-card"><span id="statEagleLandsLabel">Eagle land and Homes LTD Reserve (40%)</span><strong id="statEagleLands">…</strong><a href="eagle-lands">Open Eagle land and Homes LTD</a></article>
         </section>
         <p class="visually-hidden" id="statPv"></p>
         <p class="visually-hidden" id="statDirect"></p>

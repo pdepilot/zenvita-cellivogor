@@ -163,11 +163,11 @@
     }
     return Z.readStore("zenvitaWallet", {
       available: 42800,
-      withdrawable: 17120,
-      reservedHeld: 25680,
+      withdrawable: 25680,
+      reservedHeld: 17120,
       eagleLands: 0,
-      eagleLandsReserve: 25680,
-      withdrawalPolicy: { isWithdrawDay: false, cashPercent: 40, reservePercent: 60, today: "Demo", day: "Saturday", eagleLandsEligible: true, eagleLandsSplit: true },
+      eagleLandsReserve: 17120,
+      withdrawalPolicy: { isWithdrawDay: false, cashPercent: 60, reservePercent: 40, today: "Demo", day: "Saturday", eagleLandsEligible: true, eagleLandsSplit: true },
       withdrawals: [
         { date: "24 Sep 2026", amount: 20000, reserved: 30000, bank: "Demo Bank", account: "0123456789", name: "Adaeze Okonkwo", status: "Pending" },
         { date: "08 Sep 2026", amount: 15000, reserved: 22500, bank: "Demo Bank", account: "0123456789", name: "Adaeze Okonkwo", status: "Approved" },
@@ -339,11 +339,11 @@
     }
     var withdrawLabel = document.getElementById("statWithdrawableLabel");
     if (withdrawLabel) {
-      withdrawLabel.textContent = splitOn ? "Withdrawable (40%)" : "Withdrawable";
+      withdrawLabel.textContent = splitOn ? "Withdrawable (60%)" : "Withdrawable";
     }
     var eagleLabel = document.getElementById("statEagleLandsLabel");
     if (eagleLabel) {
-      eagleLabel.textContent = splitOn ? "Eagle land and Homes LTD Reserve (60%)" : "Eagle land and Homes LTD Reserve";
+      eagleLabel.textContent = splitOn ? "Eagle land and Homes LTD Reserve (40%)" : "Eagle land and Homes LTD Reserve";
     }
     var unilevel = sumType("Unilevel");
     var personalRepurchase = sumType("Personal Repurchase");
@@ -785,26 +785,26 @@
       }
       var eagleCardLabel = document.getElementById("eagleLandsCardLabel");
       if (eagleCardLabel) {
-        eagleCardLabel.textContent = splitOn ? "Eagle land and Homes LTD Reserve (60%)" : "Eagle land and Homes LTD Reserve";
+        eagleCardLabel.textContent = splitOn ? "Eagle land and Homes LTD Reserve (40%)" : "Eagle land and Homes LTD Reserve";
       }
       var note = document.getElementById("withdrawPolicyNote");
       if (note) {
         note.textContent = splitOn
-          ? "Cash withdrawals are allowed only on Saturdays. Vision–Platinum plans can withdraw up to 40% as cash; the matching 60% goes to Eagle land and Homes LTD."
-          : "Cash withdrawals are allowed only on Saturdays. Plans below Vision are not on the 40/60 Eagle land and Homes LTD split — you can withdraw from your full available balance.";
+          ? "Cash withdrawals are allowed only on Saturdays. Vision–Platinum plans can withdraw up to 60% as cash; the matching 40% goes to Eagle land and Homes LTD."
+          : "Cash withdrawals are allowed only on Saturdays. Plans below Vision are not on the 60/40 Eagle land and Homes LTD split — you can withdraw from your full available balance.";
       }
       var withdrawableCard = document.getElementById("withdrawableCardLabel");
       if (withdrawableCard) {
-        withdrawableCard.textContent = splitOn ? "Withdrawable Now (40%)" : "Withdrawable Now";
+        withdrawableCard.textContent = splitOn ? "Withdrawable Now (60%)" : "Withdrawable Now";
       }
       var amountLabel = document.getElementById("withdrawAmountLabel");
       if (amountLabel) {
-        amountLabel.textContent = splitOn ? "Cash Withdrawal Amount (40%)" : "Withdrawal Amount";
+        amountLabel.textContent = splitOn ? "Cash Withdrawal Amount (60%)" : "Withdrawal Amount";
       }
       var cashHead = document.getElementById("withdrawCashHead");
       var eagleHead = document.getElementById("withdrawEagleHead");
-      if (cashHead) cashHead.textContent = splitOn ? "Cash (40%)" : "Amount";
-      if (eagleHead) eagleHead.textContent = splitOn ? "Eagle land and Homes LTD (60%)" : "Eagle land and Homes LTD";
+      if (cashHead) cashHead.textContent = splitOn ? "Cash (60%)" : "Amount";
+      if (eagleHead) eagleHead.textContent = splitOn ? "Eagle land and Homes LTD (40%)" : "Eagle land and Homes LTD";
       if (dayBadge) {
         dayBadge.textContent = p.isWithdrawDay
           ? "Today is Saturday — withdrawals are open."
@@ -829,12 +829,12 @@
       var amount = Number(form.amount.value) || 0;
       if (!usesEagleSplit()) {
         reservePreview.textContent = amount
-          ? ("Full cash withdrawal " + Z.formatNaira(amount) + " · No Eagle land and Homes LTD 40/60 split on plans below Vision.")
-          : "Enter an amount. Plans below Vision withdraw without the Eagle land and Homes LTD 40/60 reduction.";
+          ? ("Full cash withdrawal " + Z.formatNaira(amount) + " · No Eagle land and Homes LTD 60/40 split on plans below Vision.")
+          : "Enter an amount. Plans below Vision withdraw without the Eagle land and Homes LTD 60/40 reduction.";
         return;
       }
       if (!amount) {
-        reservePreview.textContent = "Enter a cash amount. Matching 60% will move to Eagle land and Homes LTD (Vision–Platinum).";
+        reservePreview.textContent = "Enter a cash amount. Matching 40% will move to Eagle land and Homes LTD (Vision–Platinum).";
         return;
       }
       reservePreview.textContent = "Cash " + Z.formatNaira(amount) + " · Eagle land and Homes LTD reserve " + Z.formatNaira(reservedFor(amount)) + " · Total deducted " + Z.formatNaira(amount + reservedFor(amount));
@@ -861,7 +861,7 @@
         Z.setFieldError(
           form.amount,
           usesEagleSplit()
-            ? ("You can withdraw only 40% of your balance (max " + Z.formatNaira(maxCash()) + ").")
+            ? ("You can withdraw only 60% of your balance (max " + Z.formatNaira(maxCash()) + ").")
             : ("Amount exceeds your available balance (max " + Z.formatNaira(maxCash()) + ").")
         );
         valid = false;
@@ -929,8 +929,8 @@
           paint();
           Z.showToast(
             usesEagleSplit()
-              ? "Withdrawal saved. 40% cash pending · 60% moved to Eagle land and Homes LTD."
-              : "Withdrawal saved. Full cash request pending (no Eagle land and Homes LTD 40/60 split).",
+              ? "Withdrawal saved. 60% cash pending · 40% moved to Eagle land and Homes LTD."
+              : "Withdrawal saved. Full cash request pending (no Eagle land and Homes LTD 60/40 split).",
             "info"
           );
         }).catch(function () {
@@ -940,7 +940,7 @@
       }
       var reserved = reservedFor(amount);
       data.available -= (amount + reserved);
-      data.withdrawable = Math.floor(data.available * (usesEagleSplit() ? 0.4 : 1));
+      data.withdrawable = Math.floor(data.available * (usesEagleSplit() ? 0.6 : 1));
       data.eagleLands = (data.eagleLands || 0) + reserved;
       data.withdrawals.unshift({
         date: "06 Oct 2026",

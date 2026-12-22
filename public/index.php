@@ -253,11 +253,11 @@ try {
           </li>
           <li>
             <strong>Withdraw on Saturdays</strong>
-            <span>Cash withdrawals open on Saturdays only. You can withdraw up to 40% of your wallet balance.</span>
+            <span>Cash withdrawals open on Saturdays only. You can withdraw up to 60% of your wallet balance.</span>
           </li>
           <li>
             <strong>Build Eagle land and Homes LTD</strong>
-            <span>The matching 60% is reserved into Eagle land and Homes LTD — a dedicated section in your account.</span>
+            <span>The matching 40% is reserved into Eagle land and Homes LTD — a dedicated section in your account.</span>
           </li>
         </ol>
       </div>
@@ -283,7 +283,7 @@ try {
           </div>
           <div>
             <h3>Eagle land and Homes LTD</h3>
-            <p>View the reserved 60% balance set aside whenever you process a Saturday withdrawal.</p>
+            <p>View the reserved 40% balance set aside whenever you process a Saturday withdrawal.</p>
           </div>
         </div>
       </div>

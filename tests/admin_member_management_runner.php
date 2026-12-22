@@ -58,8 +58,8 @@ function a_reset_db(): void
     );
     $db->exec(
         "INSERT INTO settings (setting_key, setting_value) VALUES
-         ('withdraw_cash_percent', '40'),
-         ('withdraw_reserve_percent', '60')
+         ('withdraw_cash_percent', '60'),
+         ('withdraw_reserve_percent', '40')
          ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)"
     );
 }
@@ -154,14 +154,14 @@ $sec = process_member_registration($pdo, $adminActor, [
 $secId = (int) $sec['userId'];
 $secRow = $pdo->query("SELECT u.*, p.code AS package_code FROM users u LEFT JOIN packages p ON p.id = u.package_id WHERE u.id = $secId")->fetch();
 $walBeforeWd = (float) $pdo->query("SELECT available_balance FROM wallets WHERE user_id = $c2Id")->fetchColumn();
-$wdRes = process_member_withdrawal($pdo, $secRow, 10000.0, 'GTB', 'Sec Two', '0123456789', 'wd-edit-test', true);
+$wdRes = process_member_withdrawal($pdo, $secRow, 12000.0, 'GTB', 'Sec Two', '0123456789', 'wd-edit-test', true);
 $wdId = (int) $wdRes['withdrawalId'];
-// Admin edits pending withdrawal from 10,000 cash to 8,000 cash (8,000 + 12,000 = 20,000 total)
-$wdEdit = admin_edit_pending_withdrawal($pdo, $adminId, $wdId, 8000.0, 'Member requested lower amount');
+// Admin edits pending withdrawal from 12,000 cash (12k cash + 8k reserve = 20k) to 9,000 cash (9k cash + 6k reserve = 15k)
+$wdEdit = admin_edit_pending_withdrawal($pdo, $adminId, $wdId, 9000.0, 'Member requested lower amount');
 $c2WalAfterWdEdit = $pdo->query("SELECT available_balance, eagle_lands_balance FROM wallets WHERE user_id = $c2Id")->fetch();
 $wdTxAmt = (float) $pdo->query("SELECT amount FROM transactions WHERE withdrawal_id = $wdId AND tx_type = 'Withdrawal'")->fetchColumn();
-$expectedAvailAfterWdEdit = round($walBeforeWd - 20000.0, 2);
-a_assert('10. Pending withdrawal edit reconciles 60/40 split, payer wallet, & tx (-8,000)', abs((float) $c2WalAfterWdEdit['available_balance'] - $expectedAvailAfterWdEdit) < 0.01 && abs((float) $c2WalAfterWdEdit['eagle_lands_balance'] - 12000.0) < 0.01 && abs($wdTxAmt - (-8000.0)) < 0.01);
+$expectedAvailAfterWdEdit = round($walBeforeWd - 15000.0, 2);
+a_assert('10. Pending withdrawal edit reconciles 60/40 split, payer wallet, & tx (-9,000)', abs((float) $c2WalAfterWdEdit['available_balance'] - $expectedAvailAfterWdEdit) < 0.01 && abs((float) $c2WalAfterWdEdit['eagle_lands_balance'] - 6000.0) < 0.01 && abs($wdTxAmt - (-9000.0)) < 0.01);
 
 // Approve withdrawal, then verify edit is blocked!
 $pdo->prepare("UPDATE withdrawals SET status = 'Approved' WHERE id = ?")->execute([$wdId]);

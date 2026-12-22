@@ -47,22 +47,22 @@
         <div class="dropdown"><button class="profile-chip" type="button" data-bs-toggle="dropdown" aria-expanded="false"><span class="avatar" data-user-avatar>AO</span><span class="profile-meta"><strong data-user-name>Member</strong><small data-user-package>Member</small></span></button><ul class="dropdown-menu dropdown-menu-end"><li><a class="dropdown-item" href="profile">Profile</a></li><li><a class="dropdown-item" href="../login" data-logout>Logout</a></li></ul></div>
       </header>
       <main class="app-content" id="main">
-        <div class="page-head"><div><h1>Eagle land and Homes LTD</h1><p>For Vision–Platinum plans, 60% of your wallet is reserved for Eagle land and Homes LTD. That reserve is shown here now; on Saturday cash-out the matching 60% is locked into the moved reserve.</p></div></div>
+        <div class="page-head"><div><h1>Eagle land and Homes LTD</h1><p>For Vision–Platinum plans, 40% of your wallet is reserved for Eagle land and Homes LTD. That reserve is shown here now; on Saturday cash-out the matching 40% is locked into the moved reserve.</p></div></div>
         <section class="wallet-row mb-3">
-          <article class="wallet-card"><span id="eagleLandsLabel">Eagle land and Homes LTD Reserve (60%)</span><strong id="eagleLandsBalance">…</strong><a href="transactions">View related transactions</a></article>
+          <article class="wallet-card"><span id="eagleLandsLabel">Eagle land and Homes LTD Reserve (40%)</span><strong id="eagleLandsBalance">…</strong><a href="transactions">View related transactions</a></article>
           <article class="wallet-card"><span>Wallet Balance</span><strong id="eagleWalletBalance">…</strong><a href="withdrawals">Open withdrawals</a></article>
-          <article class="wallet-card"><span id="eagleWithdrawableLabel">Withdrawable (40%)</span><strong id="eagleWithdrawable">…</strong><a href="withdrawals">Request on Saturday</a></article>
+          <article class="wallet-card"><span id="eagleWithdrawableLabel">Withdrawable (60%)</span><strong id="eagleWithdrawable">…</strong><a href="withdrawals">Request on Saturday</a></article>
         </section>
         <section class="panel mb-3">
           <div class="panel-head"><h2>Reserve history</h2></div>
-          <p class="text-muted small">Each Saturday cash withdrawal moves a matching 60% into Eagle land and Homes LTD. Those reserved amounts are listed here.</p>
+          <p class="text-muted small">Each Saturday cash withdrawal moves a matching 40% into Eagle land and Homes LTD. Those reserved amounts are listed here.</p>
           <div class="table-wrap" id="eagleReserveWrap">
             <table class="data">
               <thead>
                 <tr>
                   <th>Date</th>
-                  <th>Cash (40%)</th>
-                  <th>Eagle land and Homes LTD (60%)</th>
+                  <th>Cash (60%)</th>
+                  <th>Eagle land and Homes LTD (40%)</th>
                   <th>Status</th>
                 </tr>
               </thead>
@@ -75,9 +75,9 @@
           <h2>How it works</h2>
           <ul class="mb-0">
             <li>Cash withdrawals are allowed only on <strong>Saturdays</strong>.</li>
-            <li>Vision–Platinum members may withdraw up to <strong>40%</strong> of available balance as cash.</li>
-            <li>For those plans, the matching <strong>60%</strong> is moved into this Eagle land and Homes LTD reserve.</li>
-            <li>Plans below Vision are not on the 40/60 split and can withdraw without that Eagle land and Homes LTD reduction.</li>
+            <li>Vision–Platinum members may withdraw up to <strong>60%</strong> of available balance as cash.</li>
+            <li>For those plans, the matching <strong>40%</strong> is moved into this Eagle land and Homes LTD reserve.</li>
+            <li>Plans below Vision are not on the 60/40 split and can withdraw without that Eagle land and Homes LTD reduction.</li>
           </ul>
         </section>
       </main>

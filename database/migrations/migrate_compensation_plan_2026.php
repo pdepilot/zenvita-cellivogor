@@ -125,6 +125,8 @@ $settingsData = [
     ['unilevel_pool_pv_percent', '80'],
     ['celebration_direct_percent', '10'],
     ['celebration_second_gen_percent', '5'],
+    ['withdraw_cash_percent', '60'],
+    ['withdraw_reserve_percent', '40'],
 ];
 $setStmt = $pdo->prepare(
     'INSERT INTO settings (setting_key, setting_value) VALUES (?, ?)

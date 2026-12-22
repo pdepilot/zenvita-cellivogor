@@ -66,8 +66,8 @@ function m_reset_db(): void
          ('direct_rate', '30'),
          ('min_withdrawal', '1000'),
          ('withdraw_day', ?),
-         ('withdraw_cash_percent', '40'),
-         ('withdraw_reserve_percent', '60')
+         ('withdraw_cash_percent', '60'),
+         ('withdraw_reserve_percent', '40')
          ON DUPLICATE KEY UPDATE setting_value = VALUES(setting_value)"
     )->execute([$todayDay]);
 }
@@ -170,17 +170,17 @@ m_assert('11a. Repeated upgrade requestKey is idempotent', !empty($upgRepeat['id
 
 // 8. Secondary Account withdrawal: belongs to Secondary, deducts from Primary
 $u2Fresh = $pdo->query("SELECT u.*, p.code AS package_code FROM users u LEFT JOIN packages p ON p.id = u.package_id WHERE u.id = " . (int) $u2['id'])->fetch();
-$wdRes = process_member_withdrawal($pdo, $u2Fresh, 10000.0, 'First Bank', 'Family Two', '0123456789', 'wd-idemp-1', true);
+$wdRes = process_member_withdrawal($pdo, $u2Fresh, 12000.0, 'First Bank', 'Family Two', '0123456789', 'wd-idemp-1', true);
 $wdRow = $pdo->query("SELECT * FROM withdrawals WHERE id = " . (int) $wdRes['withdrawalId'])->fetch();
 $u1BalAfterWd = (float) $pdo->query("SELECT available_balance FROM wallets WHERE user_id = " . (int) $u1['id'])->fetchColumn();
 $u2BalAfterWd = (float) $pdo->query("SELECT available_balance FROM wallets WHERE user_id = " . (int) $u2['id'])->fetchColumn();
-// 40% cash = 10,000 -> total = 25,000 (10k cash + 15k reserve). 77,000 - 25,000 = 52,000.
-m_assert('8. Secondary withdrawal belongs to Secondary, deducts from Primary', $wdRow && (int) $wdRow['user_id'] === (int) $u2['id'] && (int) $wdRow['payer_user_id'] === (int) $u1['id'] && abs($u1BalAfterWd - 52000.0) < 0.01 && abs($u2BalAfterWd - 400000.0) < 0.01);
+// 60% cash = 12,000 -> 40% reserve = 8,000 -> total = 20,000. 77,000 - 20,000 = 57,000.
+m_assert('8. Secondary withdrawal belongs to Secondary, deducts from Primary', $wdRow && (int) $wdRow['user_id'] === (int) $u2['id'] && (int) $wdRow['payer_user_id'] === (int) $u1['id'] && abs($u1BalAfterWd - 57000.0) < 0.01 && abs($u2BalAfterWd - 400000.0) < 0.01);
 
 // 11b. Repeated withdrawal requestKey does not duplicate deduction
-$wdRepeat = process_member_withdrawal($pdo, $u2Fresh, 10000.0, 'First Bank', 'Family Two', '0123456789', 'wd-idemp-1', true);
+$wdRepeat = process_member_withdrawal($pdo, $u2Fresh, 12000.0, 'First Bank', 'Family Two', '0123456789', 'wd-idemp-1', true);
 $u1BalWdRepeat = (float) $pdo->query("SELECT available_balance FROM wallets WHERE user_id = " . (int) $u1['id'])->fetchColumn();
-m_assert('11b. Repeated withdrawal requestKey is idempotent', !empty($wdRepeat['idempotent']) && abs($u1BalWdRepeat - 52000.0) < 0.01);
+m_assert('11b. Repeated withdrawal requestKey is idempotent', !empty($wdRepeat['idempotent']) && abs($u1BalWdRepeat - 57000.0) < 0.01);
 
 // 9. Unrelated account untouched
 $unrelBal = (float) $pdo->query("SELECT available_balance FROM wallets WHERE user_id = " . (int) $unrelated['userId'])->fetchColumn();
