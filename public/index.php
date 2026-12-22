@@ -1,4 +1,4 @@
-﻿<?php
+<?php
 require_once __DIR__ . '/api/bootstrap.php';
 $pdo = db();
 ensure_product_landing_columns($pdo);
