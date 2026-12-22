@@ -119,6 +119,9 @@ function admin_adjust_monthly_pv(PDO $pdo, int $adminId, int $memberId, string $
     if ($reason === '') {
         throw new RuntimeException('AUDIT_REASON_REQUIRED');
     }
+    if (!has_monthly_pv_ledger_schema($pdo)) {
+        throw new RuntimeException('MONTHLY_LEDGER_SCHEMA_MISSING');
+    }
 
     $pdo->beginTransaction();
     try {

@@ -48,17 +48,87 @@ function has_package_comp_columns(PDO $pdo): bool
     return $cache[$key];
 }
 
-function has_monthly_awards_schema(PDO $pdo): bool
+function schema_has_columns(PDO $pdo, string $table, array $requiredCols): bool
+{
+    $safeTable = str_replace('`', '', $table);
+    $exists = (bool) $pdo->query("SHOW TABLES LIKE '" . str_replace("'", "''", $safeTable) . "'")->fetchColumn();
+    if (!$exists) {
+        return false;
+    }
+    $cols = $pdo->query("SHOW COLUMNS FROM `{$safeTable}`")->fetchAll(PDO::FETCH_COLUMN);
+    foreach ($requiredCols as $col) {
+        if (!in_array($col, $cols, true)) {
+            return false;
+        }
+    }
+    return true;
+}
+
+function schema_has_unique_columns(PDO $pdo, string $table, array $expectedCols): bool
+{
+    $safeTable = str_replace('`', '', $table);
+    $rows = $pdo->query("SHOW INDEX FROM `{$safeTable}` WHERE Non_unique = 0")->fetchAll(PDO::FETCH_ASSOC);
+    $byKey = [];
+    foreach ($rows as $row) {
+        $kName = (string) ($row['Key_name'] ?? '');
+        if ($kName === '' || $kName === 'PRIMARY') {
+            continue;
+        }
+        $seq = (int) ($row['Seq_in_index'] ?? 0);
+        $byKey[$kName][$seq] = (string) ($row['Column_name'] ?? '');
+    }
+    foreach ($byKey as $colsBySeq) {
+        ksort($colsBySeq);
+        if (array_values($colsBySeq) === $expectedCols) {
+            return true;
+        }
+    }
+    return false;
+}
+
+function has_monthly_pv_ledger_schema(PDO $pdo, bool $refresh = false): bool
 {
     static $cache = [];
     $key = spl_object_id($pdo);
-    if (array_key_exists($key, $cache)) {
+    if (!$refresh && array_key_exists($key, $cache)) {
         return $cache[$key];
     }
     try {
-        $hasLedger = (bool) $pdo->query("SHOW TABLES LIKE 'monthly_pv_ledger'")->fetchColumn();
-        $grantCols = $pdo->query('SHOW COLUMNS FROM pv_award_grants')->fetchAll(PDO::FETCH_COLUMN);
-        $cache[$key] = $hasLedger && in_array('period_ym', $grantCols, true) && in_array('approval_status', $grantCols, true);
+        $ok = schema_has_columns($pdo, 'monthly_pv_ledger', ['id', 'user_id', 'period_ym', 'left_pv', 'right_pv'])
+            && schema_has_unique_columns($pdo, 'monthly_pv_ledger', ['user_id', 'period_ym']);
+        $cache[$key] = $ok;
+    } catch (Throwable $e) {
+        $cache[$key] = false;
+    }
+    return $cache[$key];
+}
+
+function has_monthly_awards_schema(PDO $pdo, bool $refresh = false): bool
+{
+    static $cache = [];
+    $key = spl_object_id($pdo);
+    if (!$refresh && array_key_exists($key, $cache)) {
+        return $cache[$key];
+    }
+    try {
+        $ok = has_monthly_pv_ledger_schema($pdo, $refresh)
+            && schema_has_columns($pdo, 'pv_awards', [
+                'id', 'title', 'left_pv_required', 'right_pv_required', 'lesser_leg_pv_required',
+                'cash_amount', 'reward_type', 'reward_value', 'material_prize', 'sort_order', 'status',
+            ])
+            && schema_has_columns($pdo, 'pv_award_grants', [
+                'id', 'award_id', 'user_id', 'period_ym', 'qualifying_pv', 'reward_type', 'reward_value',
+                'cash_amount', 'material_prize', 'approval_status', 'granted_at',
+                'approved_by', 'approved_at', 'delivered_at', 'paid_at', 'notes',
+            ])
+            && schema_has_unique_columns($pdo, 'pv_award_grants', ['award_id', 'user_id', 'period_ym'])
+            && schema_has_columns($pdo, 'celebration_bonuses', [
+                'id', 'award_grant_id', 'award_id', 'qualifier_user_id', 'recipient_user_id',
+                'generation', 'percent', 'amount', 'status', 'reference', 'created_at',
+            ])
+            && schema_has_unique_columns($pdo, 'celebration_bonuses', ['award_grant_id', 'generation'])
+            && schema_has_unique_columns($pdo, 'celebration_bonuses', ['reference']);
+        $cache[$key] = $ok;
     } catch (Throwable $e) {
         $cache[$key] = false;
     }
@@ -73,7 +143,7 @@ function current_award_period(?DateTimeInterface $at = null): string
 
 function record_monthly_leg_pv(PDO $pdo, int $userId, string $leg, int $pv, ?string $periodYm = null): void
 {
-    if ($userId < 1 || $pv <= 0 || !has_monthly_awards_schema($pdo)) {
+    if ($userId < 1 || $pv <= 0 || !has_monthly_pv_ledger_schema($pdo)) {
         return;
     }
     $period = $periodYm ?: current_award_period();
@@ -91,7 +161,7 @@ function record_monthly_leg_pv(PDO $pdo, int $userId, string $leg, int $pv, ?str
 function get_monthly_leg_pv(PDO $pdo, int $userId, ?string $periodYm = null): array
 {
     $period = $periodYm ?: current_award_period();
-    if ($userId < 1 || !has_monthly_awards_schema($pdo)) {
+    if ($userId < 1 || !has_monthly_pv_ledger_schema($pdo)) {
         return ['period' => $period, 'left' => 0, 'right' => 0, 'lesser' => 0];
     }
     $stmt = $pdo->prepare(

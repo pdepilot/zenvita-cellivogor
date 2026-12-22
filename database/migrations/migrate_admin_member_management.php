@@ -83,4 +83,19 @@ if (!$hasTargetIdx) {
     fwrite(STDOUT, "Added idx_comp_audit_target.\n");
 }
 
+// 3. Ensure independent monthly_pv_ledger table exists (without creating/altering monthly award tables)
+$pdo->exec(
+    'CREATE TABLE IF NOT EXISTS monthly_pv_ledger (
+      id INT UNSIGNED AUTO_INCREMENT PRIMARY KEY,
+      user_id INT UNSIGNED NOT NULL,
+      period_ym CHAR(7) NOT NULL,
+      left_pv INT UNSIGNED NOT NULL DEFAULT 0,
+      right_pv INT UNSIGNED NOT NULL DEFAULT 0,
+      updated_at TIMESTAMP NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP,
+      UNIQUE KEY uq_monthly_pv_user_period (user_id, period_ym),
+      KEY idx_monthly_pv_period (period_ym)
+    ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4'
+);
+fwrite(STDOUT, "Ensured monthly_pv_ledger table.\n");
+
 fwrite(STDOUT, "Admin member management migration complete.\n");

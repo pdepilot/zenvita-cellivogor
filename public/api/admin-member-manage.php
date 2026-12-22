@@ -211,6 +211,7 @@ try {
         'RESERVE_TX_MISSING_OR_AMBIGUOUS' => ['Linked Eagle Lands reserve transaction is missing or ambiguous; adjustment rolled back.', 422],
         'WITHDRAWAL_AUDIT_SCHEMA_MISSING' => ['Withdrawal audit columns are not migrated yet.', 503],
         'AUDIT_SCHEMA_MISSING' => ['Structured audit log schema is not migrated yet.', 503],
+        'MONTHLY_LEDGER_SCHEMA_MISSING' => ['Monthly PV ledger table is not migrated yet.', 503],
         'DEACTIVATION_SCHEMA_MISSING' => ['Deactivation schema is not migrated yet.', 503],
         'ALREADY_DEACTIVATED' => ['This account is already deactivated.', 422],
         'ALREADY_SUSPENDED_INDEPENDENTLY' => ['This account was independently suspended and cannot be deactivated via this action.', 422],

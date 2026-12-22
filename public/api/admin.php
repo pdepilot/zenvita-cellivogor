@@ -34,7 +34,7 @@ $rows = $pdo->query(
 
 $curPeriod = current_award_period();
 $monthlyByUser = [];
-if (has_monthly_awards_schema($pdo)) {
+if (has_monthly_pv_ledger_schema($pdo)) {
     $mStmt = $pdo->prepare('SELECT user_id, left_pv, right_pv FROM monthly_pv_ledger WHERE period_ym = ?');
     $mStmt->execute([$curPeriod]);
     foreach ($mStmt->fetchAll(PDO::FETCH_ASSOC) as $mr) {
