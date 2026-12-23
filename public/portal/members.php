@@ -269,12 +269,21 @@ $packages = $pdo->query(
               <div class="table-wrap"><table class="data"><thead><tr><th>ID</th><th>Date</th><th>Cash</th><th>Reserve</th><th>Bank</th><th>Status</th><th>Edit Pending Cash</th></tr></thead><tbody id="manageWdBody"></tbody></table></div>
             </div>
             <div class="tab-pane fade" id="tabAccountStatus">
-              <form id="memberStatusActionForm" class="border rounded p-3">
+              <form id="memberStatusActionForm" class="border rounded p-3 mb-3">
                 <p class="small text-muted mb-2">Deactivation blocks login and active member requests while preserving all financial, commission, sponsor, and placement records.</p>
                 <p class="mb-2">Current status: <strong id="manageCurrentStatus"></strong></p>
                 <div class="mb-3"><label class="form-label" for="statusActionReason">Reason (required)</label><input class="form-control" id="statusActionReason" required></div>
                 <button class="btn btn-reject btn-sm" type="submit" id="btnToggleDeactivate">Deactivate Account</button>
               </form>
+              <div class="border border-danger-subtle rounded p-3">
+                <h3 class="h6 text-danger mb-2">Archive or Delete Member</h3>
+                <p class="small text-muted mb-2"><strong>Archive Member</strong> permanently disables login and new transactions while preserving all financial, commission, withdrawal, and network history. <strong>Permanently Delete</strong> is only permitted for accounts with zero downlines and zero financial history.</p>
+                <div class="mb-3"><label class="form-label" for="deleteArchiveReason">Archive / Deletion Reason (required)</label><input class="form-control" id="deleteArchiveReason" placeholder="Enter reason for archiving or deleting this member"></div>
+                <div class="d-flex flex-wrap gap-2">
+                  <button class="btn btn-reject btn-sm" type="button" id="btnArchiveMember">Archive Member</button>
+                  <button class="btn btn-outline-danger btn-sm" type="button" id="btnDeleteMember">Permanently Delete</button>
+                </div>
+              </div>
             </div>
             <div class="tab-pane fade" id="tabAuditHistory">
               <div class="table-wrap"><table class="data"><thead><tr><th>When</th><th>Admin</th><th>Action</th><th>Entity</th><th>Before</th><th>After</th><th>Reason</th></tr></thead><tbody id="manageAuditBody"></tbody></table></div>

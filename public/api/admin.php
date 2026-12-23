@@ -13,9 +13,12 @@ $userCols = $pdo->query('SHOW COLUMNS FROM users')->fetchAll(PDO::FETCH_COLUMN);
 $deactSel = in_array('deactivated_at', $userCols, true)
     ? ', u.deactivated_at, u.deactivation_reason'
     : ', NULL AS deactivated_at, NULL AS deactivation_reason';
+$archSel = in_array('archived_at', $userCols, true)
+    ? ', u.archived_at, u.archive_reason'
+    : ', NULL AS archived_at, NULL AS archive_reason';
 
 $rows = $pdo->query(
-    "SELECT u.id, u.member_code, u.username, u.email, u.phone, u.first_name, u.last_name, u.status{$deactSel},
+    "SELECT u.id, u.member_code, u.username, u.email, u.phone, u.first_name, u.last_name, u.status{$deactSel}{$archSel},
             u.personal_pv, u.left_pv, u.right_pv,
             COALESCE(u.cumulative_left_pv, 0) AS cumulative_left_pv,
             COALESCE(u.cumulative_right_pv, 0) AS cumulative_right_pv,
@@ -86,6 +89,8 @@ foreach ($rows as $row) {
         'status' => ucfirst($row['status']),
         'deactivatedAt' => $row['deactivated_at'] ?? null,
         'deactivationReason' => $row['deactivation_reason'] ?? null,
+        'archivedAt' => $row['archived_at'] ?? null,
+        'archiveReason' => $row['archive_reason'] ?? null,
         'joined' => date('d M Y', strtotime($row['created_at'])),
         'joinedAt' => date('c', strtotime($row['created_at'])),
         'sponsor' => $row['sponsor_code'] ?: '—',

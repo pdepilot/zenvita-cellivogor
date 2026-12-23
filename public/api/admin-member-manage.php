@@ -1,7 +1,7 @@
 <?php
 /**
  * Admin Member Management API:
- * GET  ?memberCode=ZGV00001&period=YYYY-MM — detailed member profile, PV, balances, history, audit log
+ * GET  ?memberCode=CBR00001&period=YYYY-MM — detailed member profile, PV, balances, history, audit log
  * POST { action, ... } (requires X-CSRF-Token) — PV, wallet, commission, pending withdrawal, deactivation/reactivation
  */
 require __DIR__ . '/bootstrap.php';
@@ -23,10 +23,13 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
     $deactSel = in_array('deactivated_at', $userCols, true)
         ? ', u.deactivated_at, u.deactivation_reason'
         : ', NULL AS deactivated_at, NULL AS deactivation_reason';
+    $archSel = in_array('archived_at', $userCols, true)
+        ? ', u.archived_at, u.archive_reason'
+        : ', NULL AS archived_at, NULL AS archive_reason';
 
     $stmt = $pdo->prepare(
         "SELECT u.id, u.member_code, u.username, u.email, u.phone, u.first_name, u.last_name,
-                u.status{$deactSel}, u.personal_pv, u.left_pv, u.right_pv,
+                u.status{$deactSel}{$archSel}, u.personal_pv, u.left_pv, u.right_pv,
                 COALESCE(u.cumulative_left_pv, 0) AS cumulative_left_pv,
                 COALESCE(u.cumulative_right_pv, 0) AS cumulative_right_pv,
                 u.binary_side, u.created_at, u.award_rank,
@@ -94,6 +97,8 @@ if ($_SERVER['REQUEST_METHOD'] === 'GET') {
             'status' => (string) $m['status'],
             'deactivatedAt' => $m['deactivated_at'] ?? null,
             'deactivationReason' => $m['deactivation_reason'] ?? null,
+            'archivedAt' => $m['archived_at'] ?? null,
+            'archiveReason' => $m['archive_reason'] ?? null,
             'personalPv' => (int) $m['personal_pv'],
             'leftPv' => (int) $m['left_pv'],
             'rightPv' => (int) $m['right_pv'],
@@ -190,6 +195,12 @@ try {
         case 'reactivate_member':
             json_out(admin_set_member_active_state($pdo, (int) $admin['id'], $memberId, true, $reason));
 
+        case 'archive_member':
+            json_out(admin_archive_member($pdo, (int) $admin['id'], $memberId, $reason));
+
+        case 'delete_member':
+            json_out(admin_delete_member($pdo, (int) $admin['id'], $memberId, $reason));
+
         default:
             json_out(['ok' => false, 'error' => 'Unknown management action.'], 422);
     }
@@ -217,6 +228,14 @@ try {
         'ALREADY_DEACTIVATED' => ['This account is already deactivated.', 422],
         'ALREADY_SUSPENDED_INDEPENDENTLY' => ['This account was independently suspended and cannot be deactivated via this action.', 422],
         'NOT_ADMIN_DEACTIVATED' => ['Only accounts deactivated through Admin Member Management can be reactivated here.', 422],
+        'ARCHIVE_SCHEMA_MISSING' => ['Member archive schema is not migrated yet.', 503],
+        'PROTECTED_ACCOUNT' => ['System, admin, and store accounts cannot be archived or deleted.', 403],
+        'PROTECTED_ROOT_ACCOUNT' => ['The root binary member account is protected and cannot be archived or deleted.', 422],
+        'ALREADY_ARCHIVED' => ['This member account is already archived.', 422],
+        'MEMBER_ARCHIVED' => ['This member account is archived and cannot be modified via deactivation.', 422],
+        'DELETE_BLOCKED_DOWNLINES' => ['Cannot permanently delete this member because they have sponsored or placed downlines. Use Archive Member instead to disable access while preserving network history.', 422],
+        'DELETE_BLOCKED_PRIMARY_GROUP' => ['Cannot permanently delete this Primary Account while other accounts share its email. Use Archive Member instead.', 422],
+        'DELETE_BLOCKED_FINANCIAL_HISTORY' => ['Cannot permanently delete this member because they have wallet balances, commissions, withdrawals, transactions, orders, or PV/award history. Use Archive Member instead to disable access while preserving financial records.', 422],
         'WALLET_NOT_FOUND' => ['Wallet not found.', 404],
         'WALLET_UPDATE_FAILED' => ['Wallet update failed.', 500],
     ];

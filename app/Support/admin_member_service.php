@@ -549,11 +549,16 @@ function admin_set_member_active_state(PDO $pdo, int $adminId, int $memberId, bo
         if (!in_array('previous_status', $userCols, true) || !in_array('deactivated_at', $userCols, true)) {
             throw new RuntimeException('DEACTIVATION_SCHEMA_MISSING');
         }
-        $stmt = $pdo->prepare("SELECT id, member_code, status, previous_status, deactivated_at FROM users WHERE id = ? AND role = 'member' LIMIT 1 FOR UPDATE");
+        $hasArchivedCol = in_array('archived_at', $userCols, true);
+        $archSel = $hasArchivedCol ? ', archived_at' : ', NULL AS archived_at';
+        $stmt = $pdo->prepare("SELECT id, member_code, status, previous_status, deactivated_at{$archSel} FROM users WHERE id = ? AND role = 'member' LIMIT 1 FOR UPDATE");
         $stmt->execute([$memberId]);
         $row = $stmt->fetch(PDO::FETCH_ASSOC);
         if (!$row) {
             throw new RuntimeException('MEMBER_NOT_FOUND');
+        }
+        if (!empty($row['archived_at'])) {
+            throw new RuntimeException('MEMBER_ARCHIVED');
         }
 
         $currStatus = (string) $row['status'];
@@ -590,6 +595,207 @@ function admin_set_member_active_state(PDO $pdo, int $adminId, int $memberId, bo
 
         $pdo->commit();
         return ['ok' => true, 'before' => $before, 'after' => $after];
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+}
+
+/**
+ * Safely archive (soft-delete) a member account without deleting financial or network history.
+ */
+function admin_archive_member(PDO $pdo, int $adminId, int $memberId, string $reason): array
+{
+    $reason = trim($reason);
+    if ($reason === '') {
+        throw new RuntimeException('AUDIT_REASON_REQUIRED');
+    }
+
+    $pdo->beginTransaction();
+    try {
+        $userCols = $pdo->query('SHOW COLUMNS FROM users')->fetchAll(PDO::FETCH_COLUMN);
+        if (!in_array('archived_at', $userCols, true) || !in_array('archived_by', $userCols, true) || !in_array('archive_reason', $userCols, true)) {
+            throw new RuntimeException('ARCHIVE_SCHEMA_MISSING');
+        }
+        $prevSel = in_array('previous_status', $userCols, true) ? ', previous_status' : ', NULL AS previous_status';
+        $stmt = $pdo->prepare(
+            "SELECT id, member_code, role, parent_id, status{$prevSel}, archived_at
+             FROM users
+             WHERE id = ?
+             LIMIT 1 FOR UPDATE"
+        );
+        $stmt->execute([$memberId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$row) {
+            throw new RuntimeException('MEMBER_NOT_FOUND');
+        }
+        if ((string) $row['role'] !== 'member') {
+            throw new RuntimeException('PROTECTED_ACCOUNT');
+        }
+        if ($row['parent_id'] === null) {
+            throw new RuntimeException('PROTECTED_ROOT_ACCOUNT');
+        }
+        if (!empty($row['archived_at'])) {
+            throw new RuntimeException('ALREADY_ARCHIVED');
+        }
+
+        $currStatus = (string) $row['status'];
+        $before = [
+            'status' => $currStatus,
+            'previous_status' => $row['previous_status'] ?? null,
+            'archived_at' => null,
+        ];
+
+        $prevToStore = $row['previous_status'] ?? null;
+        if (($prevToStore === null || $prevToStore === '') && in_array($currStatus, ['active', 'inactive'], true)) {
+            $prevToStore = $currStatus;
+        }
+
+        if (in_array('previous_status', $userCols, true)) {
+            $pdo->prepare(
+                "UPDATE users
+                 SET status = 'suspended', previous_status = ?, archived_at = NOW(), archived_by = ?, archive_reason = ?
+                 WHERE id = ? AND role = 'member'"
+            )->execute([$prevToStore, $adminId, mb_substr($reason, 0, 255), $memberId]);
+        } else {
+            $pdo->prepare(
+                "UPDATE users
+                 SET status = 'suspended', archived_at = NOW(), archived_by = ?, archive_reason = ?
+                 WHERE id = ? AND role = 'member'"
+            )->execute([$adminId, mb_substr($reason, 0, 255), $memberId]);
+        }
+
+        $after = ['status' => 'suspended', 'previous_status' => $prevToStore, 'archived' => true];
+        record_admin_audit($pdo, $adminId, 'member.archive', $memberId, 'users', (string) $memberId, (string) $row['member_code'], $before, $after, $reason);
+
+        $pdo->commit();
+        return ['ok' => true, 'mode' => 'archive', 'before' => $before, 'after' => $after];
+    } catch (Throwable $e) {
+        if ($pdo->inTransaction()) {
+            $pdo->rollBack();
+        }
+        throw $e;
+    }
+}
+
+/**
+ * Permanently delete a member only if they have zero downlines, zero financial/network history,
+ * and are not a protected/root/primary-group account. Never cascade-deletes financial records.
+ */
+function admin_delete_member(PDO $pdo, int $adminId, int $memberId, string $reason): array
+{
+    $reason = trim($reason);
+    if ($reason === '') {
+        throw new RuntimeException('AUDIT_REASON_REQUIRED');
+    }
+
+    $pdo->beginTransaction();
+    try {
+        $hasMulti = has_multi_account_schema($pdo);
+        $multiSel = $hasMulti ? ', is_primary, primary_email' : ', 0 AS is_primary, NULL AS primary_email';
+        $stmt = $pdo->prepare(
+            "SELECT id, member_code, username, email, role, parent_id, status{$multiSel}
+             FROM users
+             WHERE id = ?
+             LIMIT 1 FOR UPDATE"
+        );
+        $stmt->execute([$memberId]);
+        $row = $stmt->fetch(PDO::FETCH_ASSOC);
+        if (!$row) {
+            throw new RuntimeException('MEMBER_NOT_FOUND');
+        }
+        if ((string) $row['role'] !== 'member') {
+            throw new RuntimeException('PROTECTED_ACCOUNT');
+        }
+        if ($row['parent_id'] === null) {
+            throw new RuntimeException('PROTECTED_ROOT_ACCOUNT');
+        }
+
+        $downlineStmt = $pdo->prepare('SELECT COUNT(*) FROM users WHERE (sponsor_id = ? OR parent_id = ?) AND id <> ?');
+        $downlineStmt->execute([$memberId, $memberId, $memberId]);
+        if ((int) $downlineStmt->fetchColumn() > 0) {
+            throw new RuntimeException('DELETE_BLOCKED_DOWNLINES');
+        }
+
+        if ($hasMulti && (int) ($row['is_primary'] ?? 0) === 1 && trim((string) ($row['primary_email'] ?? '')) !== '') {
+            $groupStmt = $pdo->prepare("SELECT COUNT(*) FROM users WHERE role = 'member' AND LOWER(email) = ? AND id <> ?");
+            $groupStmt->execute([normalize_account_email((string) $row['primary_email']), $memberId]);
+            if ((int) $groupStmt->fetchColumn() > 0) {
+                throw new RuntimeException('DELETE_BLOCKED_PRIMARY_GROUP');
+            }
+        }
+
+        $walletStmt = $pdo->prepare('SELECT COUNT(*) FROM wallets WHERE user_id = ? AND (available_balance <> 0 OR eagle_lands_balance <> 0)');
+        $walletStmt->execute([$memberId]);
+        if ((int) $walletStmt->fetchColumn() > 0) {
+            throw new RuntimeException('DELETE_BLOCKED_FINANCIAL_HISTORY');
+        }
+
+        $commStmt = $pdo->prepare('SELECT COUNT(*) FROM commissions WHERE user_id = ?');
+        $commStmt->execute([$memberId]);
+        if ((int) $commStmt->fetchColumn() > 0) {
+            throw new RuntimeException('DELETE_BLOCKED_FINANCIAL_HISTORY');
+        }
+
+        $txCols = $pdo->query('SHOW COLUMNS FROM transactions')->fetchAll(PDO::FETCH_COLUMN);
+        if (in_array('payer_user_id', $txCols, true) && in_array('beneficiary_user_id', $txCols, true)) {
+            $txStmt = $pdo->prepare('SELECT COUNT(*) FROM transactions WHERE user_id = ? OR payer_user_id = ? OR beneficiary_user_id = ?');
+            $txStmt->execute([$memberId, $memberId, $memberId]);
+        } else {
+            $txStmt = $pdo->prepare('SELECT COUNT(*) FROM transactions WHERE user_id = ?');
+            $txStmt->execute([$memberId]);
+        }
+        if ((int) $txStmt->fetchColumn() > 0) {
+            throw new RuntimeException('DELETE_BLOCKED_FINANCIAL_HISTORY');
+        }
+
+        $wdCols = $pdo->query('SHOW COLUMNS FROM withdrawals')->fetchAll(PDO::FETCH_COLUMN);
+        if (in_array('payer_user_id', $wdCols, true)) {
+            $wdStmt = $pdo->prepare('SELECT COUNT(*) FROM withdrawals WHERE user_id = ? OR payer_user_id = ?');
+            $wdStmt->execute([$memberId, $memberId]);
+        } else {
+            $wdStmt = $pdo->prepare('SELECT COUNT(*) FROM withdrawals WHERE user_id = ?');
+            $wdStmt->execute([$memberId]);
+        }
+        if ((int) $wdStmt->fetchColumn() > 0) {
+            throw new RuntimeException('DELETE_BLOCKED_FINANCIAL_HISTORY');
+        }
+
+        $optionalTables = [
+            ['package_upgrades', 'beneficiary_user_id = ? OR payer_user_id = ?', [$memberId, $memberId]],
+            ['orders', 'member_id = ?', [$memberId]],
+            ['registration_payments', 'user_id = ?', [$memberId]],
+            ['pv_award_grants', 'user_id = ?', [$memberId]],
+            ['friday_withdrawal_items', 'beneficiary_user_id = ? OR payer_user_id = ?', [$memberId, $memberId]],
+            ['monthly_pv_ledger', 'user_id = ?', [$memberId]],
+        ];
+        foreach ($optionalTables as [$tbl, $where, $params]) {
+            $exists = $pdo->query("SHOW TABLES LIKE " . $pdo->quote($tbl))->fetchColumn();
+            if ($exists) {
+                $chk = $pdo->prepare("SELECT COUNT(*) FROM `{$tbl}` WHERE {$where}");
+                $chk->execute($params);
+                if ((int) $chk->fetchColumn() > 0) {
+                    throw new RuntimeException('DELETE_BLOCKED_FINANCIAL_HISTORY');
+                }
+            }
+        }
+
+        $before = [
+            'member_code' => (string) $row['member_code'],
+            'username' => (string) $row['username'],
+            'status' => (string) $row['status'],
+        ];
+
+        $pdo->prepare('DELETE FROM wallets WHERE user_id = ? AND available_balance = 0 AND eagle_lands_balance = 0')->execute([$memberId]);
+        $pdo->prepare("DELETE FROM users WHERE id = ? AND role = 'member'")->execute([$memberId]);
+
+        $after = ['deleted' => true];
+        record_admin_audit($pdo, $adminId, 'member.delete', $memberId, 'users', (string) $memberId, (string) $row['member_code'], $before, $after, $reason);
+
+        $pdo->commit();
+        return ['ok' => true, 'mode' => 'hard_delete', 'deletedMemberCode' => (string) $row['member_code']];
     } catch (Throwable $e) {
         if ($pdo->inTransaction()) {
             $pdo->rollBack();

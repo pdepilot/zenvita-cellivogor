@@ -163,7 +163,7 @@
       page = state.current;
       body.innerHTML = state.rows.map(function (member) {
         var mPv = member.monthlyPv || { left: 0, right: 0, lesser: 0 };
-        var statusLabel = member.deactivatedAt ? "Deactivated" : member.status;
+        var statusLabel = member.archivedAt ? "Archived" : (member.deactivatedAt ? "Deactivated" : member.status);
         var statusBadge = '<span class="' + Z.statusClass(member.status) + '">' + Z.escapeHtml(statusLabel) + "</span>";
         return "<tr><td>" + Z.escapeHtml(member.id) + '</td><td><span class="name-with-face"><span class="person-face" aria-hidden="true">' + Z.humanFace() + '</span>' + Z.escapeHtml(member.name) + "</span></td><td><div>" + Z.escapeHtml(member.email) + "</div><small class='text-muted'>" + Z.escapeHtml(member.phone) + "</small></td><td><div>" + Z.escapeHtml(member.placementId || member.parent || "—") + "</div><small class='text-muted'>" + Z.escapeHtml(member.placementSide || member.position || "—") + "</small></td><td>" + Z.escapeHtml(member.package) + "</td><td>" + member.pv + "</td><td>" + Number(member.leftPv || 0) + " / " + Number(member.rightPv || 0) + "</td><td>" + Number(member.cumulativeLeftPv || 0) + " / " + Number(member.cumulativeRightPv || 0) + "</td><td>" + Number(mPv.left || 0) + " / " + Number(mPv.right || 0) + " / <strong>" + Number(mPv.lesser || 0) + "</strong></td><td><div>" + Z.formatNaira(member.availableBalance || 0) + "</div><small class='text-muted'>Res: " + Z.formatNaira(member.eagleLandsBalance || 0) + "</small></td><td>" + statusBadge + "</td><td>" + Z.escapeHtml(member.joined) + '</td><td><div class="action-row"><button class="btn btn-brand btn-sm" data-manage="' + Z.escapeHtml(member.id) + '">Manage</button><button class="btn btn-soft btn-sm" data-view="' + Z.escapeHtml(member.id) + '">View</button><button class="btn btn-soft btn-sm" data-edit="' + Z.escapeHtml(member.id) + '">Edit</button></div></td></tr>';
       }).join("");
@@ -197,12 +197,23 @@
           document.getElementById("monthlyLesserPreview").textContent = String(m.monthlyPv.lesser);
           document.getElementById("curAvailBalDisplay").textContent = Z.formatNaira(m.availableBalance);
           document.getElementById("curEagleBalDisplay").textContent = Z.formatNaira(m.eagleLandsBalance);
+          var isArch = Boolean(m.archivedAt);
           var isDeact = m.status === "suspended";
-          document.getElementById("manageCurrentStatus").textContent = isDeact ? (m.deactivatedAt ? "Deactivated (" + m.deactivatedAt + ")" : "Suspended") : m.status;
+          document.getElementById("manageCurrentStatus").textContent = isArch
+            ? "Archived (" + m.archivedAt + ")"
+            : (isDeact ? (m.deactivatedAt ? "Deactivated (" + m.deactivatedAt + ")" : "Suspended") : m.status);
           var toggleBtn = document.getElementById("btnToggleDeactivate");
+          toggleBtn.disabled = isArch;
           toggleBtn.textContent = isDeact ? "Reactivate Account" : "Deactivate Account";
           toggleBtn.className = isDeact ? "btn btn-brand btn-sm" : "btn btn-reject btn-sm";
           toggleBtn.setAttribute("data-target-active", isDeact ? "1" : "0");
+          var archiveBtn = document.getElementById("btnArchiveMember");
+          if (archiveBtn) {
+            archiveBtn.disabled = isArch;
+            archiveBtn.textContent = isArch ? "Already Archived" : "Archive Member";
+          }
+          var delReasonEl = document.getElementById("deleteArchiveReason");
+          if (delReasonEl) { delReasonEl.value = ""; }
 
           document.getElementById("manageCommBody").innerHTML = (data.commissions || []).map(function (c) {
             return "<tr><td>" + Number(c.id) + "</td><td>" + Z.escapeHtml(c.earned_on) + "</td><td>" + Z.escapeHtml(c.commission_type) + "</td><td>" + Z.escapeHtml(c.source_label) + "</td><td>" + Number(c.pv) + "</td><td>" + Z.formatNaira(c.amount) + "</td><td>" + Z.escapeHtml(c.status) + "</td></tr>";
@@ -385,6 +396,44 @@
           action: toActive ? "reactivate_member" : "deactivate_member",
           reason: document.getElementById("statusActionReason").value.trim()
         });
+      });
+    }
+    var btnArchiveMember = document.getElementById("btnArchiveMember");
+    if (btnArchiveMember) {
+      btnArchiveMember.addEventListener("click", function () {
+        var reasonEl = document.getElementById("deleteArchiveReason");
+        var reason = reasonEl ? reasonEl.value.trim() : "";
+        if (!reason) {
+          Z.showToast("Enter a reason before archiving this member.", "error");
+          return;
+        }
+        confirmAction(
+          "Archive Member",
+          "Archive member " + (activeManagedCode || "") + "? This disables login and new transactions while preserving all financial, commission, withdrawal, and network history.",
+          function () {
+            submitManageAction({ action: "archive_member", reason: reason });
+          }
+        );
+      });
+    }
+    var btnDeleteMember = document.getElementById("btnDeleteMember");
+    if (btnDeleteMember) {
+      btnDeleteMember.addEventListener("click", function () {
+        var reasonEl = document.getElementById("deleteArchiveReason");
+        var reason = reasonEl ? reasonEl.value.trim() : "";
+        if (!reason) {
+          Z.showToast("Enter a reason before deleting this member.", "error");
+          return;
+        }
+        confirmAction(
+          "Permanently Delete Member",
+          "Permanently delete member " + (activeManagedCode || "") + "? This is only permitted if the member has zero downlines and zero financial history.",
+          function () {
+            submitManageAction({ action: "delete_member", reason: reason }, function () {
+              bootstrap.Modal.getOrCreateInstance(document.getElementById("manageMemberModal")).hide();
+            });
+          }
+        );
       });
     }
     document.getElementById("editMemberForm").addEventListener("submit", function (event) {

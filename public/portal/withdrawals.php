@@ -52,7 +52,7 @@
           <div class="row g-2 align-items-end">
             <div class="col-md-3">
               <label class="form-label small mb-1" for="wdFilterMember">Member / ID</label>
-              <input class="form-control form-control-sm" id="wdFilterMember" placeholder="Search name or ZGV ID">
+              <input class="form-control form-control-sm" id="wdFilterMember" placeholder="Search name or CBR / Member ID">
             </div>
             <div class="col-md-3">
               <label class="form-label small mb-1" for="wdFilterBatchDate">Batch Date</label>

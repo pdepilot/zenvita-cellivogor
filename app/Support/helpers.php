@@ -1609,6 +1609,9 @@ function process_member_registration(PDO $pdo, ?array $actor, array $input): arr
     $last = trim((string) ($input['lastName'] ?? ''));
     $email = trim((string) ($input['email'] ?? ''));
     $phone = trim((string) ($input['phone'] ?? ''));
+    $bankName = trim((string) ($input['bankName'] ?? $input['bank_name'] ?? ''));
+    $accountName = trim((string) ($input['accountName'] ?? $input['account_name'] ?? ''));
+    $accountNumber = trim((string) ($input['accountNumber'] ?? $input['account_number'] ?? ''));
     $packageName = trim((string) ($input['package'] ?? 'Vision'));
     $side = strtolower(trim((string) ($input['side'] ?? '')));
     $sponsorName = trim((string) ($input['sponsor'] ?? ''));
@@ -1638,6 +1641,25 @@ function process_member_registration(PDO $pdo, ?array $actor, array $input): arr
     }
     if (strlen(preg_replace('/\D+/', '', $phone)) < 10 || strlen($phone) > 30) {
         throw new RuntimeException('PHONE_INVALID');
+    }
+    $bankDetailsRequired = $requiresPayment || !empty($input['requireBankDetails'])
+        || $bankName !== '' || $accountName !== '' || $accountNumber !== '';
+    if ($bankDetailsRequired) {
+        if ($bankName === '') {
+            throw new RuntimeException('BANK_NAME_REQUIRED');
+        }
+        if (mb_strlen($bankName) > 80) {
+            throw new RuntimeException('BANK_NAME_TOO_LONG');
+        }
+        if ($accountName === '') {
+            throw new RuntimeException('ACCOUNT_NAME_REQUIRED');
+        }
+        if (mb_strlen($accountName) > 120) {
+            throw new RuntimeException('ACCOUNT_NAME_TOO_LONG');
+        }
+        if (!preg_match('/^\d{10}$/', $accountNumber)) {
+            throw new RuntimeException('ACCOUNT_NUMBER_INVALID');
+        }
     }
 
     $package = $pdo->prepare('SELECT id, name, price, pv, direct_bonus FROM packages WHERE name = ? OR code = ? LIMIT 1');
@@ -1814,8 +1836,8 @@ function process_member_registration(PDO $pdo, ?array $actor, array $input): arr
 
         if ($hasMulti) {
             $pdo->prepare(
-                'INSERT INTO users (member_code, username, email, is_primary, primary_email, phone, password_hash, first_name, last_name, role, package_id, award_rank, sponsor_id, parent_id, binary_side, status, personal_pv, country)
-                 VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, \'member\', ?, ?, ?, ?, ?, \'active\', ?, \'Nigeria\')'
+                'INSERT INTO users (member_code, username, email, is_primary, primary_email, phone, password_hash, first_name, last_name, role, package_id, award_rank, sponsor_id, parent_id, binary_side, status, personal_pv, country, bank_name, account_name, account_number)
+                 VALUES (NULL, ?, ?, ?, ?, ?, ?, ?, ?, \'member\', ?, ?, ?, ?, ?, \'active\', ?, \'Nigeria\', ?, ?, ?)'
             )->execute([
                 $username,
                 $email,
@@ -1831,11 +1853,14 @@ function process_member_registration(PDO $pdo, ?array $actor, array $input): arr
                 $parentId,
                 $binarySide,
                 (int) $packageRow['pv'],
+                $bankName,
+                $accountName,
+                $accountNumber,
             ]);
         } else {
             $pdo->prepare(
-                'INSERT INTO users (member_code, username, email, phone, password_hash, first_name, last_name, role, package_id, award_rank, sponsor_id, parent_id, binary_side, status, personal_pv, country)
-                 VALUES (NULL, ?, ?, ?, ?, ?, ?, \'member\', ?, ?, ?, ?, ?, \'active\', ?, \'Nigeria\')'
+                'INSERT INTO users (member_code, username, email, phone, password_hash, first_name, last_name, role, package_id, award_rank, sponsor_id, parent_id, binary_side, status, personal_pv, country, bank_name, account_name, account_number)
+                 VALUES (NULL, ?, ?, ?, ?, ?, ?, \'member\', ?, ?, ?, ?, ?, \'active\', ?, \'Nigeria\', ?, ?, ?)'
             )->execute([
                 $username,
                 $email,
@@ -1849,6 +1874,9 @@ function process_member_registration(PDO $pdo, ?array $actor, array $input): arr
                 $parentId,
                 $binarySide,
                 (int) $packageRow['pv'],
+                $bankName,
+                $accountName,
+                $accountNumber,
             ]);
         }
         $userId = (int) $pdo->lastInsertId();
@@ -1857,7 +1885,7 @@ function process_member_registration(PDO $pdo, ?array $actor, array $input): arr
                 set_primary_account_for_email($pdo, $userId);
             }
         }
-        $code = 'ZGV' . str_pad((string) $userId, 5, '0', STR_PAD_LEFT);
+        $code = 'CBR' . str_pad((string) $userId, 5, '0', STR_PAD_LEFT);
         $pdo->prepare('UPDATE users SET member_code = ? WHERE id = ?')->execute([$code, $userId]);
         $pdo->prepare('INSERT INTO wallets (user_id, available_balance) VALUES (?, 0)')->execute([$userId]);
 

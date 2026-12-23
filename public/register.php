@@ -161,6 +161,18 @@ $payError = htmlspecialchars(trim((string) ($_GET['error'] ?? '')), ENT_QUOTES, 
           <label class="form-group-label" for="regPhone">Phone Number</label>
           <input class="form-control" id="regPhone" name="phone" type="tel" required>
         </div>
+        <div>
+          <label class="form-group-label" for="regBankName">Bank Name</label>
+          <input class="form-control" id="regBankName" name="bankName" maxlength="80" placeholder="e.g. Access Bank" required>
+        </div>
+        <div>
+          <label class="form-group-label" for="regAccountName">Account Name</label>
+          <input class="form-control" id="regAccountName" name="accountName" maxlength="120" placeholder="Account holder full name" required>
+        </div>
+        <div class="register-full">
+          <label class="form-group-label" for="regAccountNumber">Account Number</label>
+          <input class="form-control" id="regAccountNumber" name="accountNumber" type="text" inputmode="numeric" maxlength="10" pattern="\d{10}" placeholder="10-digit NUBAN account number" required>
+        </div>
         <div class="register-full">
           <label class="form-group-label" for="regUsername">Username</label>
           <input class="form-control" id="regUsername" name="username" autocomplete="username" required>
@@ -413,6 +425,9 @@ $payError = htmlspecialchars(trim((string) ($_GET['error'] ?? '')), ENT_QUOTES, 
           var last = regForm.lastName.value.trim();
           var email = regForm.email.value.trim();
           var phone = regForm.phone.value.trim();
+          var bankName = regForm.bankName ? regForm.bankName.value.trim() : "";
+          var accountName = regForm.accountName ? regForm.accountName.value.trim() : "";
+          var accountNumber = regForm.accountNumber ? regForm.accountNumber.value.trim() : "";
           var username = regForm.username.value.trim();
           var password = regForm.password.value;
           var confirm = regForm.confirmPassword.value;
@@ -422,6 +437,14 @@ $payError = htmlspecialchars(trim((string) ($_GET['error'] ?? '')), ENT_QUOTES, 
           }
           if (!sponsor || !first || !email || username.length < 3 || password.length < 8 || password !== confirm) {
             if (Z) Z.showToast("Please complete all required account fields.", "error");
+            return;
+          }
+          if (!bankName || !accountName) {
+            if (Z) Z.showToast("Enter your bank name and account name.", "error");
+            return;
+          }
+          if (!/^\d{10}$/.test(accountNumber)) {
+            if (Z) Z.showToast("Enter a valid 10-digit Nigerian account number.", "error");
             return;
           }
         var btn = document.getElementById("regSubmitBtn");
@@ -440,6 +463,9 @@ $payError = htmlspecialchars(trim((string) ($_GET['error'] ?? '')), ENT_QUOTES, 
             lastName: last,
             email: email,
             phone: phone,
+            bankName: bankName,
+            accountName: accountName,
+            accountNumber: accountNumber,
             username: username,
             password: password
           })
