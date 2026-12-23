@@ -63,6 +63,11 @@ $payError = htmlspecialchars(trim((string) ($_GET['error'] ?? '')), ENT_QUOTES, 
             <input class="form-control" id="paySponsor" name="sponsor" value="<?= $sponsorParam ?>" required>
           </div>
           <div class="register-full">
+            <label class="form-group-label" for="payPlacement">Placement ID (Optional — defaults to Sponsor)</label>
+            <input class="form-control" id="payPlacement" name="placementId" value="<?= $sponsorParam ?>" placeholder="Enter Placement Member ID / Username">
+            <p class="text-muted small mb-0 mt-1" id="payPlacementPreview"></p>
+          </div>
+          <div class="register-full">
             <label class="form-group-label">Placement Side</label>
             <div class="side-selector">
               <div class="form-check">
@@ -111,6 +116,11 @@ $payError = htmlspecialchars(trim((string) ($_GET['error'] ?? '')), ENT_QUOTES, 
         <div class="register-full">
           <label class="form-group-label" for="regSponsor">Sponsor</label>
           <input class="form-control" id="regSponsor" name="sponsor" value="<?= $sponsorParam ?>" required>
+        </div>
+        <div class="register-full">
+          <label class="form-group-label" for="regPlacementId">Placement ID</label>
+          <input class="form-control" id="regPlacementId" name="placementId" value="<?= $sponsorParam ?>" placeholder="Placement Member ID / Username">
+          <p class="text-muted small mb-0 mt-1" id="regPlacementPreview"></p>
         </div>
         <div class="register-full">
           <label class="form-group-label">Placement Side</label>
@@ -227,12 +237,51 @@ $payError = htmlspecialchars(trim((string) ($_GET['error'] ?? '')), ENT_QUOTES, 
             document.getElementById("regPackage").value = data.package;
             document.getElementById("regPackage").disabled = true;
           }
-          var params = new URLSearchParams(window.location.search);
+          function lookupPlacement(code, previewEl) {
+          if (!previewEl) return;
+          var trimmed = (code || "").trim();
+          if (!trimmed) {
+            previewEl.textContent = "";
+            previewEl.className = "text-muted small mb-0 mt-1";
+            return;
+          }
+          fetch("api/placement-lookup.php?code=" + encodeURIComponent(trimmed), { credentials: "same-origin" })
+            .then(function (r) { return r.json(); })
+            .then(function (res) {
+              if (res && res.ok) {
+                previewEl.textContent = "Placement member: " + res.name + " (" + res.memberCode + ")";
+                previewEl.className = "text-success small mb-0 mt-1";
+              } else {
+                previewEl.textContent = (res && res.error) || "Placement ID not found.";
+                previewEl.className = "text-danger small mb-0 mt-1";
+              }
+            })
+            .catch(function () {});
+        }
+
+        var payPlacementEl = document.getElementById("payPlacement");
+        var payPlacementPreview = document.getElementById("payPlacementPreview");
+        if (payPlacementEl) {
+          payPlacementEl.addEventListener("blur", function () {
+            lookupPlacement(payPlacementEl.value, payPlacementPreview);
+          });
+          if (payPlacementEl.value.trim()) {
+            lookupPlacement(payPlacementEl.value, payPlacementPreview);
+          }
+        }
+
+        var params = new URLSearchParams(window.location.search);
           var sponsor = data.sponsor || params.get("sponsor") || document.getElementById("paySponsor").value;
+          var placement = data.placement || params.get("placement") || document.getElementById("payPlacement").value || sponsor;
           var side = data.side || params.get("side") || (document.querySelector("input[name='paySide']:checked") || {}).value || "left";
           if (sponsor) {
             document.getElementById("regSponsor").value = sponsor;
             document.getElementById("regSponsor").readOnly = true;
+          }
+          if (placement && document.getElementById("regPlacementId")) {
+            document.getElementById("regPlacementId").value = placement;
+            document.getElementById("regPlacementId").readOnly = true;
+            lookupPlacement(placement, document.getElementById("regPlacementPreview"));
           }
           var sideInput = document.querySelector("input[name='side'][value='" + side + "']");
           if (sideInput) sideInput.checked = true;
@@ -266,6 +315,39 @@ $payError = htmlspecialchars(trim((string) ($_GET['error'] ?? '')), ENT_QUOTES, 
             });
         }
 
+        function lookupPlacement(code, previewEl) {
+          if (!previewEl) return;
+          var trimmed = (code || "").trim();
+          if (!trimmed) {
+            previewEl.textContent = "";
+            previewEl.className = "text-muted small mb-0 mt-1";
+            return;
+          }
+          fetch("api/placement-lookup.php?code=" + encodeURIComponent(trimmed), { credentials: "same-origin" })
+            .then(function (r) { return r.json(); })
+            .then(function (res) {
+              if (res && res.ok) {
+                previewEl.textContent = "Placement member: " + res.name + " (" + res.memberCode + ")";
+                previewEl.className = "text-success small mb-0 mt-1";
+              } else {
+                previewEl.textContent = (res && res.error) || "Placement ID not found.";
+                previewEl.className = "text-danger small mb-0 mt-1";
+              }
+            })
+            .catch(function () {});
+        }
+
+        var payPlacementEl = document.getElementById("payPlacement");
+        var payPlacementPreview = document.getElementById("payPlacementPreview");
+        if (payPlacementEl) {
+          payPlacementEl.addEventListener("blur", function () {
+            lookupPlacement(payPlacementEl.value, payPlacementPreview);
+          });
+          if (payPlacementEl.value.trim()) {
+            lookupPlacement(payPlacementEl.value, payPlacementPreview);
+          }
+        }
+
         var params = new URLSearchParams(window.location.search);
         if (params.get("paid") === "1" && params.get("ref")) {
           checkStatus(params.get("ref"));
@@ -274,6 +356,7 @@ $payError = htmlspecialchars(trim((string) ($_GET['error'] ?? '')), ENT_QUOTES, 
         document.getElementById("paymentStartForm").addEventListener("submit", function (e) {
           e.preventDefault();
           var sponsor = document.getElementById("paySponsor").value.trim();
+          var placementId = document.getElementById("payPlacement") ? document.getElementById("payPlacement").value.trim() : "";
           var sideEl = document.querySelector("input[name='paySide']:checked");
           var side = sideEl ? sideEl.value : "left";
           var pkg = document.getElementById("payPackage").value;
@@ -288,7 +371,7 @@ $payError = htmlspecialchars(trim((string) ($_GET['error'] ?? '')), ENT_QUOTES, 
             method: "POST",
             headers: { "Content-Type": "application/json" },
             credentials: "same-origin",
-            body: JSON.stringify({ email: email, package: pkg, sponsor: sponsor, side: side })
+            body: JSON.stringify({ email: email, package: pkg, sponsor: sponsor, placementId: placementId, side: side })
           })
           .then(function (res) { return res.json(); })
           .then(function (data) {
@@ -321,6 +404,7 @@ $payError = htmlspecialchars(trim((string) ($_GET['error'] ?? '')), ENT_QUOTES, 
           e.preventDefault();
           var paymentReference = document.getElementById("regPaymentReference").value.trim();
           var sponsor = regForm.sponsor.value.trim();
+          var placementId = regForm.placementId ? regForm.placementId.value.trim() : "";
           var side = (regForm.querySelector("input[name='side']:checked") || {}).value || "left";
           var pkg = document.getElementById("regPackage").disabled
             ? document.getElementById("regPackage").value
@@ -349,6 +433,7 @@ $payError = htmlspecialchars(trim((string) ($_GET['error'] ?? '')), ENT_QUOTES, 
           body: JSON.stringify({
               paymentReference: paymentReference,
             sponsor: sponsor,
+            placementId: placementId,
             side: side,
             package: pkg,
             firstName: first,

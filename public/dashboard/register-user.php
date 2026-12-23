@@ -83,6 +83,13 @@ $packages = $pdo->query('SELECT code, name, description, price, pv, bottles FROM
             </div>
 
             <div class="register-full">
+              <label class="form-group-label" for="newPlacementId">Placement ID (Optional — defaults to Sponsor)</label>
+              <input class="form-control" id="newPlacementId" name="placementId" placeholder="Enter Placement Member ID / Username">
+              <p class="field-error" id="newPlacementId-error"></p>
+              <p class="text-muted small mb-0" id="newPlacementPreview">Leave blank to place directly under your own binary tree.</p>
+            </div>
+
+            <div class="register-full">
               <label class="form-group-label">Placement Side</label>
               <div class="side-selector">
                 <div class="form-check">

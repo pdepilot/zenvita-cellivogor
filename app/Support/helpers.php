@@ -964,7 +964,7 @@ function ensure_registration_payments_table(?PDO $pdo = null): void
     }
 
     $cols = $pdo->query('SHOW COLUMNS FROM registration_payments')->fetchAll(PDO::FETCH_COLUMN);
-    $need = ['payment_method', 'proof_path', 'notes', 'admin_note', 'reviewed_by', 'reviewed_at', 'sponsor_code', 'placement_side'];
+    $need = ['payment_method', 'proof_path', 'notes', 'admin_note', 'reviewed_by', 'reviewed_at', 'sponsor_code', 'placement_code', 'placement_side'];
     $missing = array_values(array_filter($need, static fn ($c) => !in_array($c, $cols, true)));
     $statusCol = $pdo->query("SHOW COLUMNS FROM registration_payments LIKE 'status'")->fetch();
     $type = (string) ($statusCol['Type'] ?? '');
@@ -997,8 +997,11 @@ function ensure_registration_payments_table(?PDO $pdo = null): void
             if (!in_array('sponsor_code', $cols2, true)) {
                 $add("ALTER TABLE registration_payments ADD COLUMN sponsor_code VARCHAR(80) NOT NULL DEFAULT '' AFTER package_name");
             }
+            if (!in_array('placement_code', $cols2, true)) {
+                $add("ALTER TABLE registration_payments ADD COLUMN placement_code VARCHAR(80) NOT NULL DEFAULT '' AFTER sponsor_code");
+            }
             if (!in_array('placement_side', $cols2, true)) {
-                $add("ALTER TABLE registration_payments ADD COLUMN placement_side VARCHAR(10) NOT NULL DEFAULT '' AFTER sponsor_code");
+                $add("ALTER TABLE registration_payments ADD COLUMN placement_side VARCHAR(10) NOT NULL DEFAULT '' AFTER placement_code");
             }
             if ($needsStatusEnum) {
                 $pdo->exec(
@@ -1559,6 +1562,37 @@ function registration_receipt_access(?array $actor, string $reference): array
 }
 
 /**
+ * Resolve and validate an explicit Placement ID (member_code or username) for binary tree placement.
+ *
+ * @return array{id:int,member_code:?string,username:string,first_name:string,last_name:string,status:string,role:string}
+ */
+function resolve_placement_member(PDO $pdo, string $identifier, ?string $newUsername = null): array
+{
+    $identifier = trim($identifier);
+    if ($identifier === '') {
+        throw new RuntimeException('PLACEMENT_NOT_FOUND');
+    }
+    if ($newUsername !== null && $newUsername !== '' && strcasecmp($identifier, trim($newUsername)) === 0) {
+        throw new RuntimeException('PLACEMENT_SELF_INVALID');
+    }
+    $stmt = $pdo->prepare(
+        "SELECT id, member_code, username, first_name, last_name, status, role
+         FROM users
+         WHERE (member_code = ? OR username = ?) AND role = 'member'
+         LIMIT 1"
+    );
+    $stmt->execute([$identifier, $identifier]);
+    $row = $stmt->fetch(PDO::FETCH_ASSOC);
+    if (!$row) {
+        throw new RuntimeException('PLACEMENT_NOT_FOUND');
+    }
+    if (($row['status'] ?? '') !== 'active') {
+        throw new RuntimeException('PLACEMENT_INACTIVE');
+    }
+    return $row;
+}
+
+/**
  * Shared registration transaction used by add-user.php and integration tests.
  *
  * @param array<string,mixed> $input
@@ -1578,6 +1612,7 @@ function process_member_registration(PDO $pdo, ?array $actor, array $input): arr
     $packageName = trim((string) ($input['package'] ?? 'Vision'));
     $side = strtolower(trim((string) ($input['side'] ?? '')));
     $sponsorName = trim((string) ($input['sponsor'] ?? ''));
+    $placementInput = trim((string) ($input['placementId'] ?? $input['placement'] ?? $input['placementCode'] ?? ''));
     $paymentReferenceToUse = trim((string) ($input['paymentReference'] ?? ''));
 
     $bypassKind = registration_payment_bypass_role($actor);
@@ -1651,12 +1686,19 @@ function process_member_registration(PDO $pdo, ?array $actor, array $input): arr
 
             // Placement is bound to the payment record ? never trust later editable form values.
             $boundSponsor = trim((string) ($paymentRow['sponsor_code'] ?? ''));
+            $boundPlacement = trim((string) ($paymentRow['placement_code'] ?? ''));
             $boundSide = strtolower(trim((string) ($paymentRow['placement_side'] ?? '')));
             if ($boundSponsor === '' || !in_array($boundSide, ['left', 'right'], true)) {
                 throw new RuntimeException('PAYMENT_PLACEMENT_INCOMPLETE');
             }
             if ($sponsorName !== '' && strcasecmp($sponsorName, $boundSponsor) !== 0) {
                 throw new RuntimeException('PAYMENT_SPONSOR_TAMPER');
+            }
+            if ($boundPlacement !== '') {
+                if ($placementInput !== '' && strcasecmp($placementInput, $boundPlacement) !== 0) {
+                    throw new RuntimeException('PAYMENT_PLACEMENT_MISMATCH');
+                }
+                $placementInput = $boundPlacement;
             }
             if ($side !== '' && $side !== $boundSide) {
                 throw new RuntimeException('PAYMENT_SIDE_TAMPER');
@@ -1670,7 +1712,12 @@ function process_member_registration(PDO $pdo, ?array $actor, array $input): arr
                 throw new RuntimeException('SIDE_REQUIRED');
             }
             $sponsorId = (int) $actor['id'];
-            $placed = open_seat($pdo, $sponsorId, $side);
+            $placementTargetId = $sponsorId;
+            if ($placementInput !== '') {
+                $placementRow = resolve_placement_member($pdo, $placementInput, $username);
+                $placementTargetId = (int) $placementRow['id'];
+            }
+            $placed = open_seat($pdo, $placementTargetId, $side);
             $parentId = $placed['parent_id'];
             $binarySide = $placed['side'];
         } elseif ($isAdminBypass) {
@@ -1678,6 +1725,9 @@ function process_member_registration(PDO $pdo, ?array $actor, array $input): arr
             if ($sponsorName === '') {
                 if ($root) {
                     throw new RuntimeException('SPONSOR_REQUIRED_ROOT_EXISTS');
+                }
+                if ($placementInput !== '') {
+                    resolve_placement_member($pdo, $placementInput, $username);
                 }
             } else {
                 if (!in_array($side, ['left', 'right'], true)) {
@@ -1693,7 +1743,12 @@ function process_member_registration(PDO $pdo, ?array $actor, array $input): arr
                     throw new RuntimeException('SPONSOR_INACTIVE');
                 }
                 $sponsorId = (int) $sponsorRow['id'];
-                $placed = open_seat($pdo, $sponsorId, $side);
+                $placementTargetId = $sponsorId;
+                if ($placementInput !== '') {
+                    $placementRow = resolve_placement_member($pdo, $placementInput, $username);
+                    $placementTargetId = (int) $placementRow['id'];
+                }
+                $placed = open_seat($pdo, $placementTargetId, $side);
                 $parentId = $placed['parent_id'];
                 $binarySide = $placed['side'];
             }
@@ -1714,7 +1769,12 @@ function process_member_registration(PDO $pdo, ?array $actor, array $input): arr
                 throw new RuntimeException('SPONSOR_INACTIVE');
             }
             $sponsorId = (int) $sponsorRow['id'];
-            $placed = open_seat($pdo, $sponsorId, $side);
+            $placementTargetId = $sponsorId;
+            if ($placementInput !== '') {
+                $placementRow = resolve_placement_member($pdo, $placementInput, $username);
+                $placementTargetId = (int) $placementRow['id'];
+            }
+            $placed = open_seat($pdo, $placementTargetId, $side);
             $parentId = $placed['parent_id'];
             $binarySide = $placed['side'];
         }
@@ -3706,4 +3766,109 @@ function process_member_withdrawal(
         }
         throw $e;
     }
+}
+
+function hero_video_default_path(): string
+{
+    return 'assets/videos/cellvigor-hero.mp4';
+}
+
+function hero_video_upload_dir(): string
+{
+    $dir = BASE_PATH . '/public/assets/uploads/hero';
+    if (!is_dir($dir)) {
+        mkdir($dir, 0755, true);
+    }
+    $htaccess = $dir . '/.htaccess';
+    if (!is_file($htaccess)) {
+        file_put_contents(
+            $htaccess,
+            "# Block script execution in hero video upload directory\n"
+            . "Options -ExecCGI\n"
+            . "<FilesMatch \"\\.(?i:php|phtml|php3|php4|php5|phar|cgi|pl|py|asp|aspx|sh|exe|js|html|htm)$\">\n"
+            . "  Require all denied\n"
+            . "</FilesMatch>\n"
+        );
+    }
+    return $dir;
+}
+
+function hero_video_config(): array
+{
+    $default = hero_video_default_path();
+    $mode = strtolower(trim((string) setting('hero_video_mode', 'default')));
+    $storedUrl = trim((string) setting('hero_video_url', ''));
+    $src = $default;
+    $isCustom = false;
+
+    if ($mode === 'upload' && $storedUrl !== '') {
+        $clean = ltrim(str_replace('\\', '/', $storedUrl), '/');
+        if (str_starts_with($clean, 'assets/uploads/hero/') && !str_contains($clean, '..')) {
+            $abs = BASE_PATH . '/public/' . $clean;
+            if (is_file($abs)) {
+                $src = $clean;
+                $isCustom = true;
+            }
+        }
+    } elseif ($mode === 'url' && $storedUrl !== '') {
+        if (filter_var($storedUrl, FILTER_VALIDATE_URL) && preg_match('#^https?://#i', $storedUrl)) {
+            $src = $storedUrl;
+            $isCustom = true;
+        }
+    }
+
+    if (!$isCustom) {
+        $mode = 'default';
+    }
+
+    return [
+        'mode' => $mode,
+        'url' => $isCustom ? $src : '',
+        'src' => $src,
+        'defaultSrc' => $default,
+        'poster' => 'assets/images/cellvigor-bottle.png',
+        'isCustom' => $isCustom,
+    ];
+}
+
+function validate_hero_video_upload(array $file, int $maxBytes = 52428800, bool $requireUploadedFile = true): array
+{
+    $err = (int) ($file['error'] ?? UPLOAD_ERR_NO_FILE);
+    if ($err !== UPLOAD_ERR_OK) {
+        if ($err === UPLOAD_ERR_INI_SIZE || $err === UPLOAD_ERR_FORM_SIZE) {
+            throw new RuntimeException('Video exceeds the maximum upload size limit.');
+        }
+        throw new RuntimeException('Video upload failed. Please try again.');
+    }
+    $tmp = (string) ($file['tmp_name'] ?? '');
+    if ($tmp === '' || !is_file($tmp) || ($requireUploadedFile && !is_uploaded_file($tmp))) {
+        throw new RuntimeException('Invalid uploaded video file.');
+    }
+    $size = (int) ($file['size'] ?? filesize($tmp));
+    if ($size < 1 || $size > $maxBytes) {
+        throw new RuntimeException('Hero video must be between 1 byte and ' . (int) round($maxBytes / (1024 * 1024)) . ' MB.');
+    }
+    $origName = (string) ($file['name'] ?? '');
+    $ext = strtolower(pathinfo($origName, PATHINFO_EXTENSION));
+    if ($ext !== 'mp4') {
+        throw new RuntimeException('Only MP4 video files (.mp4) are allowed.');
+    }
+    $finfo = new finfo(FILEINFO_MIME_TYPE);
+    $mime = strtolower((string) ($finfo->file($tmp) ?: ''));
+    if (!in_array($mime, ['video/mp4', 'application/mp4'], true)) {
+        throw new RuntimeException('Invalid video format. Upload a valid MP4 video.');
+    }
+    return ['tmp' => $tmp, 'size' => $size, 'mime' => $mime];
+}
+
+function store_hero_video_upload(array $file, int $maxBytes = 52428800): string
+{
+    $validated = validate_hero_video_upload($file, $maxBytes, true);
+    $name = 'hero_' . date('YmdHis') . '_' . bin2hex(random_bytes(8)) . '.mp4';
+    $dir = hero_video_upload_dir();
+    $dest = $dir . '/' . $name;
+    if (!move_uploaded_file($validated['tmp'], $dest)) {
+        throw new RuntimeException('Could not save the uploaded hero video.');
+    }
+    return 'assets/uploads/hero/' . $name;
 }

@@ -38,6 +38,10 @@ try {
     $landingAwards = [];
 }
 ?>
+<?php
+require_once __DIR__ . '/api/bootstrap.php';
+$heroVideo = hero_video_config();
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
@@ -82,10 +86,11 @@ try {
           muted
           loop
           playsinline
-          preload="auto"
-          poster="assets/images/cellvigor-bottle.png"
+          preload="metadata"
+          poster="<?= htmlspecialchars($heroVideo['poster']) ?>"
+          onerror="if(this.dataset.fallbackTried!=='1'){this.dataset.fallbackTried='1';this.src='<?= htmlspecialchars($heroVideo['defaultSrc']) ?>';this.load();}"
         >
-          <source src="assets/videos/cellvigor-hero.mp4" type="video/mp4">
+          <source src="<?= htmlspecialchars($heroVideo['src']) ?>" type="video/mp4">
         </video>
       </div>
       <div class="landing-hero-copy">

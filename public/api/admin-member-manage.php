@@ -207,6 +207,7 @@ try {
         'NO_ADJUSTMENT_SPECIFIED' => ['Specify an amount or PV adjustment.', 422],
         'WITHDRAWAL_NOT_FOUND' => ['Withdrawal request not found.', 404],
         'WITHDRAWAL_NOT_PENDING' => ['Only pending withdrawal requests can be edited.', 422],
+        'FRIDAY_WITHDRAWAL_EDIT_BLOCKED' => ['Automated Friday withdrawals cannot be edited from Member Management. Manage them from the Admin Withdrawals page.', 422],
         'WITHDRAWAL_TX_MISSING_OR_AMBIGUOUS' => ['Linked cash withdrawal transaction is missing or ambiguous; adjustment rolled back.', 422],
         'RESERVE_TX_MISSING_OR_AMBIGUOUS' => ['Linked Eagle Lands reserve transaction is missing or ambiguous; adjustment rolled back.', 422],
         'WITHDRAWAL_AUDIT_SCHEMA_MISSING' => ['Withdrawal audit columns are not migrated yet.', 503],

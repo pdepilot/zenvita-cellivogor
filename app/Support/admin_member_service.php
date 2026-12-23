@@ -415,6 +415,7 @@ function admin_edit_pending_withdrawal(PDO $pdo, int $adminId, int $withdrawalId
 
     $wdCols = $pdo->query('SHOW COLUMNS FROM withdrawals')->fetchAll(PDO::FETCH_COLUMN);
     $hasWdPayer = in_array('payer_user_id', $wdCols, true);
+    $hasWdSource = in_array('source_type', $wdCols, true);
     if (!has_audit_trail_columns($pdo)) {
         throw new RuntimeException('WITHDRAWAL_AUDIT_SCHEMA_MISSING');
     }
@@ -422,11 +423,15 @@ function admin_edit_pending_withdrawal(PDO $pdo, int $adminId, int $withdrawalId
     $pdo->beginTransaction();
     try {
         $payerSel = $hasWdPayer ? ', payer_user_id' : '';
-        $wStmt = $pdo->prepare("SELECT id, user_id{$payerSel}, amount, reserved_amount, status, requested_on FROM withdrawals WHERE id = ? LIMIT 1 FOR UPDATE");
+        $sourceSel = $hasWdSource ? ', source_type' : '';
+        $wStmt = $pdo->prepare("SELECT id, user_id{$payerSel}{$sourceSel}, amount, reserved_amount, status, requested_on FROM withdrawals WHERE id = ? LIMIT 1 FOR UPDATE");
         $wStmt->execute([$withdrawalId]);
         $wd = $wStmt->fetch(PDO::FETCH_ASSOC);
         if (!$wd) {
             throw new RuntimeException('WITHDRAWAL_NOT_FOUND');
+        }
+        if ($hasWdSource && ($wd['source_type'] ?? 'manual') === 'friday_auto') {
+            throw new RuntimeException('FRIDAY_WITHDRAWAL_EDIT_BLOCKED');
         }
         if (($wd['status'] ?? '') !== 'Pending') {
             throw new RuntimeException('WITHDRAWAL_NOT_PENDING');

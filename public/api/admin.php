@@ -128,12 +128,16 @@ foreach ($commissionRows as $row) {
     ];
 }
 
+$hasFridaySchema = has_friday_withdrawals_schema($pdo);
+$fridayCols = $hasFridaySchema
+    ? ', w.source_type, w.batch_date, w.gross_amount, w.fee_amount, w.net_amount'
+    : '';
 $withdrawalRows = $pdo->query(
-    'SELECT w.id, w.amount, w.reserved_amount, w.bank_name, w.account_number, w.account_name, w.status, w.requested_on,
-            u.first_name, u.last_name
+    "SELECT w.id, w.amount, w.reserved_amount, w.bank_name, w.account_number, w.account_name, w.status, w.requested_on{$fridayCols},
+            u.first_name, u.last_name, u.member_code, u.username
      FROM withdrawals w
      INNER JOIN users u ON u.id = w.user_id
-     ORDER BY w.requested_on DESC, w.id DESC'
+     ORDER BY w.requested_on DESC, w.id DESC"
 )->fetchAll();
 $withdrawals = [];
 $pending = 0;
@@ -141,17 +145,66 @@ foreach ($withdrawalRows as $row) {
     if ($row['status'] === 'Pending') {
         $pending++;
     }
+    $cashVal = (float) $row['amount'];
+    $resVal = (float) ($row['reserved_amount'] ?? 0);
+    $feeVal = $hasFridaySchema ? (float) ($row['fee_amount'] ?? 0) : 0.0;
+    $netVal = ($hasFridaySchema && $row['net_amount'] !== null) ? (float) $row['net_amount'] : ($cashVal + $resVal);
+    $grossVal = ($hasFridaySchema && $row['gross_amount'] !== null) ? (float) $row['gross_amount'] : ($netVal + $feeVal);
     $withdrawals[] = [
         'id' => (int) $row['id'],
         'member' => trim($row['first_name'] . ' ' . $row['last_name']),
-        'amount' => (float) $row['amount'],
-        'reserved' => (float) ($row['reserved_amount'] ?? 0),
+        'memberCode' => (string) ($row['member_code'] ?: $row['username']),
+        'sourceType' => $hasFridaySchema ? (string) ($row['source_type'] ?? 'manual') : 'manual',
+        'batchDate' => $hasFridaySchema && !empty($row['batch_date']) ? (string) $row['batch_date'] : '',
+        'grossAmount' => $grossVal,
+        'feeAmount' => $feeVal,
+        'netAmount' => $netVal,
+        'amount' => $cashVal,
+        'reserved' => $resVal,
         'bank' => $row['bank_name'],
         'account' => $row['account_number'],
         'name' => $row['account_name'],
         'date' => date('d M Y', strtotime($row['requested_on'])),
         'status' => $row['status'],
     ];
+}
+
+$fridayBatches = [];
+$fridayBatchItems = [];
+if ($hasFridaySchema) {
+    $fridayBatches = $pdo->query(
+        'SELECT id, batch_date, status, total_candidates, processed_count, skipped_count, failed_count,
+                total_gross_amount, total_fee_amount, total_net_amount, total_cash_amount, total_reserved_amount,
+                started_at, finished_at
+         FROM friday_withdrawal_batches
+         ORDER BY batch_date DESC
+         LIMIT 20'
+    )->fetchAll(PDO::FETCH_ASSOC);
+    $itemRows = $pdo->query(
+        'SELECT fi.id, fi.batch_date, fi.user_id, fi.gross_amount, fi.fee_amount, fi.net_amount,
+                fi.cash_amount, fi.reserved_amount, fi.withdrawal_id, fi.status, fi.failure_reason, fi.created_at,
+                u.first_name, u.last_name, u.member_code, u.username
+         FROM friday_withdrawal_items fi
+         INNER JOIN users u ON u.id = fi.user_id
+         ORDER BY fi.batch_date DESC, fi.id DESC
+         LIMIT 200'
+    )->fetchAll(PDO::FETCH_ASSOC);
+    foreach ($itemRows as $ir) {
+        $fridayBatchItems[] = [
+            'id' => (int) $ir['id'],
+            'batchDate' => (string) $ir['batch_date'],
+            'member' => trim(((string) ($ir['first_name'] ?? '')) . ' ' . ((string) ($ir['last_name'] ?? ''))),
+            'memberCode' => (string) ($ir['member_code'] ?: $ir['username']),
+            'grossAmount' => (float) $ir['gross_amount'],
+            'feeAmount' => (float) $ir['fee_amount'],
+            'netAmount' => (float) $ir['net_amount'],
+            'cashAmount' => (float) $ir['cash_amount'],
+            'reservedAmount' => (float) $ir['reserved_amount'],
+            'withdrawalId' => $ir['withdrawal_id'] ? (int) $ir['withdrawal_id'] : null,
+            'status' => (string) $ir['status'],
+            'reason' => (string) ($ir['failure_reason'] ?? ''),
+        ];
+    }
 }
 
 $txRows = $pdo->query(
@@ -242,6 +295,8 @@ json_out([
     'members' => $members,
     'commissions' => $commissions,
     'withdrawals' => $withdrawals,
+    'fridayBatches' => $fridayBatches,
+    'fridayBatchItems' => $fridayBatchItems,
     'transactions' => $transactions,
     'packages' => $packages,
     'awardRanks' => award_rank_options(),
@@ -277,6 +332,7 @@ json_out([
             'smtpFromEmail' => setting('smtp_from_email', ''),
             'smtpFromName' => setting('smtp_from_name', 'Cellvigor Biorevive LTD'),
             'smtpConfigured' => smtp_is_configured(),
+            'heroVideo' => hero_video_config(),
         ];
     })(),
     'stats' => [

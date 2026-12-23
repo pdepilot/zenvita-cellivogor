@@ -62,7 +62,40 @@
               <h2>General Settings</h2>
               <div class="mb-3"><label class="form-label" for="siteName">Site name</label><input class="form-control" id="siteName" name="siteName"></div>
               <div class="mb-3"><label class="form-label" for="currency">Currency</label><select class="form-select" id="currency" name="currency"><option value="NGN">NGN</option></select></div>
-              <div><label class="form-label" for="supportEmail">Support email</label><input class="form-control" id="supportEmail" name="supportEmail" type="email" placeholder="Leave blank until an official address exists"></div>
+              <div class="mb-4"><label class="form-label" for="supportEmail">Support email</label><input class="form-control" id="supportEmail" name="supportEmail" type="email" placeholder="Leave blank until an official address exists"></div>
+              <hr>
+              <h3 class="h5 mb-2">Homepage Hero Background Video</h3>
+              <p class="text-muted small mb-3">Upload a replacement MP4 video (max 50 MB), paste an external MP4 URL, or restore the default Cellvigor hero video.</p>
+              <div class="mb-3">
+                <div class="d-flex align-items-center justify-content-between mb-2">
+                  <span class="small fw-semibold">Current Video Preview</span>
+                  <span class="badge text-bg-secondary" id="heroVideoStatus">Default</span>
+                </div>
+                <video id="heroVideoPreview" class="w-100 rounded border bg-dark" style="max-height:260px;object-fit:cover;" muted controls playsinline preload="metadata">
+                  <source id="heroVideoPreviewSource" src="../assets/videos/cellvigor-hero.mp4" type="video/mp4">
+                </video>
+              </div>
+              <div class="row g-3 mb-3">
+                <div class="col-md-7">
+                  <label class="form-label" for="heroVideoFile">Upload MP4 Video</label>
+                  <input class="form-control" id="heroVideoFile" type="file" accept="video/mp4,.mp4">
+                </div>
+                <div class="col-md-5 d-flex align-items-end">
+                  <button class="btn btn-brand w-100" type="button" id="heroVideoUploadBtn">Upload &amp; Activate</button>
+                </div>
+              </div>
+              <div class="row g-3 mb-3">
+                <div class="col-md-7">
+                  <label class="form-label" for="heroVideoUrlInput">Or External Video URL (MP4)</label>
+                  <input class="form-control" id="heroVideoUrlInput" type="url" placeholder="https://cdn.example.com/hero.mp4">
+                </div>
+                <div class="col-md-5 d-flex align-items-end">
+                  <button class="btn btn-soft w-100" type="button" id="heroVideoUrlBtn">Use External URL</button>
+                </div>
+              </div>
+              <div>
+                <button class="btn btn-outline-danger btn-sm" type="button" id="heroVideoResetBtn">Remove Custom Video &amp; Restore Default</button>
+              </div>
             </section>
             <section class="panel" data-settings-panel="commission" hidden>
               <h2>Commission Settings</h2>

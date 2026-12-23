@@ -37,6 +37,11 @@ if (!in_array($sideParam, ['left', 'right'], true)) {
           <input class="form-control" id="sponsor" name="sponsor" value="<?= $sponsorParam ?>" required>
         </div>
         <div class="register-full">
+          <label class="form-group-label" for="placementId">Placement ID (Optional — defaults to Sponsor)</label>
+          <input class="form-control" id="placementId" name="placementId" value="<?= $sponsorParam ?>" placeholder="Enter Placement Member ID / Username">
+          <p class="text-muted small mb-0 mt-1" id="receiptPlacementPreview"></p>
+        </div>
+        <div class="register-full">
           <label class="form-group-label">Placement Side</label>
           <div class="side-selector">
             <div class="form-check">

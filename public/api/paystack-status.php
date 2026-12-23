@@ -108,9 +108,13 @@ if ($payment['status'] === 'registered' || $payment['status'] === 'funded') {
 
 $_SESSION['reg_payment_ref'] = $reference;
 $sponsor = trim((string) ($payment['sponsor_code'] ?? ''));
+$placement = trim((string) ($payment['placement_code'] ?? '')) ?: $sponsor;
 $side = strtolower(trim((string) ($payment['placement_side'] ?? '')));
 if ($sponsor !== '') {
     $_SESSION['reg_sponsor'] = $sponsor;
+}
+if ($placement !== '') {
+    $_SESSION['reg_placement'] = $placement;
 }
 if (in_array($side, ['left', 'right'], true)) {
     $_SESSION['reg_side'] = $side;
@@ -124,5 +128,6 @@ json_out([
     'amount' => (float) $payment['amount'],
     'package' => $payment['package_name'],
     'sponsor' => $sponsor,
+    'placement' => $placement,
     'side' => in_array($side, ['left', 'right'], true) ? $side : '',
 ]);

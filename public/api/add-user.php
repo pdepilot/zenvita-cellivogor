@@ -71,6 +71,7 @@ $input = [
     'package' => $body['package'] ?? 'Vision',
     'side' => $body['side'] ?? '',
     'sponsor' => $body['sponsor'] ?? '',
+    'placementId' => $body['placementId'] ?? ($body['placement'] ?? ($body['placementCode'] ?? '')),
     'paymentReference' => $paymentReferenceToUse,
 ];
 
@@ -133,6 +134,10 @@ try {
         'PACKAGE_MISSING' => ['Choose a package.', 422],
         'USERNAME_TAKEN' => ['That username is already used.', 422],
         'EMAIL_TAKEN' => ['That email is already used.', 422],
+        'PLACEMENT_NOT_FOUND' => ['That Placement ID was not found.', 422],
+        'PLACEMENT_INACTIVE' => ['That Placement ID belongs to an inactive or suspended member.', 422],
+        'PLACEMENT_SELF_INVALID' => ['A member cannot be placed under themselves.', 422],
+        'PAYMENT_PLACEMENT_MISMATCH' => ['Placement ID does not match the payment record.', 422],
         'PAYMENT_REQUIRED' => ['Complete package payment with Paystack or get an admin-approved receipt before registering.', 422],
         'PAYMENT_MISSING' => ['Payment record not found.', 422],
         'PAYMENT_NOT_PAID' => ['Payment is not approved yet. Finish Paystack checkout or wait for admin receipt approval.', 422],

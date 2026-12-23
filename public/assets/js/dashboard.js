@@ -1449,6 +1449,30 @@
     if (sponsorInput) {
       sponsorInput.value = code;
     }
+    var placementInput = document.getElementById("newPlacementId");
+    var placementPreview = document.getElementById("newPlacementPreview");
+    if (placementInput && placementPreview) {
+      placementInput.addEventListener("blur", function () {
+        var val = placementInput.value.trim();
+        if (!val) {
+          placementPreview.textContent = "Leave blank to place directly under your own binary tree.";
+          placementPreview.className = "text-muted small mb-0";
+          return;
+        }
+        fetch("../api/placement-lookup.php?code=" + encodeURIComponent(val), { credentials: "same-origin" })
+          .then(function (r) { return r.json(); })
+          .then(function (res) {
+            if (res && res.ok) {
+              placementPreview.textContent = "Placement member: " + res.name + " (" + res.memberCode + ")";
+              placementPreview.className = "text-success small mb-0";
+            } else {
+              placementPreview.textContent = (res && res.error) || "Placement ID not found.";
+              placementPreview.className = "text-danger small mb-0";
+            }
+          })
+          .catch(function () {});
+      });
+    }
 
     var base = new URL("../register", window.location.href);
     base.searchParams.set("ref", code || "");
@@ -1525,6 +1549,7 @@
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({
           sponsor: sponsorInput ? sponsorInput.value.trim() : code,
+          placementId: placementInput ? placementInput.value.trim() : "",
           firstName: form.firstName.value.trim(),
           lastName: form.lastName.value.trim(),
           email: form.email.value.trim(),

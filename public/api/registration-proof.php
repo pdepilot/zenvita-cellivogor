@@ -11,6 +11,7 @@ start_session();
 $email = trim((string) ($_POST['email'] ?? ''));
 $packageName = trim((string) ($_POST['package'] ?? ''));
 $sponsorHint = trim((string) ($_POST['sponsor'] ?? ''));
+$placementHint = trim((string) ($_POST['placementId'] ?? $_POST['placement'] ?? $_POST['placementCode'] ?? ''));
 $sideHint = strtolower(trim((string) ($_POST['side'] ?? 'left')));
 $notes = trim((string) ($_POST['notes'] ?? ''));
 if (!in_array($sideHint, ['left', 'right'], true)) {
@@ -45,6 +46,19 @@ if ($sponsorRow['status'] !== 'active') {
     json_out(['ok' => false, 'error' => 'That sponsor account is currently inactive.'], 422);
 }
 
+$resolvedPlacement = $sponsorHint;
+if ($placementHint !== '') {
+    try {
+        $placementRow = resolve_placement_member($pdo, $placementHint);
+        $resolvedPlacement = (string) ($placementRow['member_code'] ?: $placementRow['username']);
+    } catch (RuntimeException $e) {
+        $msg = $e->getMessage() === 'PLACEMENT_INACTIVE'
+            ? 'That Placement ID belongs to an inactive or suspended member.'
+            : 'That Placement ID was not found.';
+        json_out(['ok' => false, 'error' => $msg], 422);
+    }
+}
+
 $package = $pdo->prepare('SELECT id, name, price FROM packages WHERE name = ? OR code = ? LIMIT 1');
 $package->execute([$packageName, strtolower($packageName)]);
 $packageRow = $package->fetch();
@@ -67,8 +81,8 @@ $reference = 'ZGV-TRF-' . date('ymdHis') . '-' . strtoupper(bin2hex(random_bytes
 
 $pdo->prepare(
     'INSERT INTO registration_payments
-        (reference, email, amount, package_id, package_name, sponsor_code, placement_side, payment_method, proof_path, notes, status)
-     VALUES (?, ?, ?, ?, ?, ?, ?, \'transfer\', ?, ?, \'pending\')'
+        (reference, email, amount, package_id, package_name, sponsor_code, placement_code, placement_side, payment_method, proof_path, notes, status)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, \'transfer\', ?, ?, \'pending\')'
 )->execute([
     $reference,
     $email,
@@ -76,12 +90,14 @@ $pdo->prepare(
     (int) $packageRow['id'],
     $packageRow['name'],
     $sponsorHint,
+    $resolvedPlacement,
     $sideHint,
     $proofPath,
     $notes,
 ]);
 
 $_SESSION['reg_sponsor'] = $sponsorHint;
+$_SESSION['reg_placement'] = $resolvedPlacement;
 $_SESSION['reg_side'] = $sideHint;
 $_SESSION['reg_payment_ref'] = $reference;
 

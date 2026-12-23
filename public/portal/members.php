@@ -67,6 +67,12 @@ $packages = $pdo->query(
               <p class="field-error" id="adminSponsor-error"></p>
             </div>
             <div class="register-full">
+              <label class="form-group-label" for="adminPlacementId">Placement ID (Optional — defaults to Sponsor)</label>
+              <input class="form-control" id="adminPlacementId" name="placementId" placeholder="Enter Placement Member ID / Username">
+              <p class="field-error" id="adminPlacementId-error"></p>
+              <p class="text-muted small mb-0" id="adminPlacementPreview">Leave blank to place under the sponsor.</p>
+            </div>
+            <div class="register-full">
               <label class="form-group-label">Placement Side</label>
               <div class="side-selector">
                 <div class="form-check">

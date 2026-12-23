@@ -12,6 +12,7 @@ $body = request_body();
 $email = trim((string) ($body['email'] ?? ''));
 $packageName = trim((string) ($body['package'] ?? ''));
 $sponsorHint = trim((string) ($body['sponsor'] ?? ''));
+$placementHint = trim((string) ($body['placementId'] ?? ($body['placement'] ?? ($body['placementCode'] ?? ''))));
 $sideHint = strtolower(trim((string) ($body['side'] ?? 'left')));
 if (!in_array($sideHint, ['left', 'right'], true)) {
     $sideHint = 'left';
@@ -42,6 +43,19 @@ if ($sponsorRow['status'] !== 'active') {
     json_out(['ok' => false, 'error' => 'That sponsor account is currently inactive.'], 422);
 }
 
+$resolvedPlacement = $sponsorHint;
+if ($placementHint !== '') {
+    try {
+        $placementRow = resolve_placement_member($pdo, $placementHint);
+        $resolvedPlacement = (string) ($placementRow['member_code'] ?: $placementRow['username']);
+    } catch (RuntimeException $e) {
+        $msg = $e->getMessage() === 'PLACEMENT_INACTIVE'
+            ? 'That Placement ID belongs to an inactive or suspended member.'
+            : 'That Placement ID was not found.';
+        json_out(['ok' => false, 'error' => $msg], 422);
+    }
+}
+
 $package = $pdo->prepare('SELECT id, name, price FROM packages WHERE name = ? OR code = ? LIMIT 1');
 $package->execute([$packageName, strtolower($packageName)]);
 $packageRow = $package->fetch();
@@ -60,8 +74,8 @@ $callback = app_root_url() . '/api/paystack-callback';
 
 $pdo->prepare(
     'INSERT INTO registration_payments
-        (reference, email, amount, package_id, package_name, sponsor_code, placement_side, payment_method, status)
-     VALUES (?, ?, ?, ?, ?, ?, ?, \'paystack\', \'pending\')'
+        (reference, email, amount, package_id, package_name, sponsor_code, placement_code, placement_side, payment_method, status)
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, \'paystack\', \'pending\')'
 )->execute([
     $reference,
     $email,
@@ -69,11 +83,13 @@ $pdo->prepare(
     (int) $packageRow['id'],
     $packageRow['name'],
     $sponsorHint,
+    $resolvedPlacement,
     $sideHint,
 ]);
 $paymentId = (int) $pdo->lastInsertId();
 
 $_SESSION['reg_sponsor'] = $sponsorHint;
+$_SESSION['reg_placement'] = $resolvedPlacement;
 $_SESSION['reg_side'] = $sideHint;
 
 $init = paystack_request('POST', '/transaction/initialize', [

@@ -47,10 +47,45 @@
         <div class="dropdown"><button class="profile-chip" type="button" data-bs-toggle="dropdown" aria-expanded="false"><span class="avatar">AD</span><span class="profile-meta"><strong>Admin</strong><small>PORTAL</small></span></button><ul class="dropdown-menu dropdown-menu-end"><li><a class="dropdown-item" href="settings">Settings</a></li><li><a class="dropdown-item" href="login" data-logout>Logout</a></li></ul></div>
       </header>
       <main class="app-content" id="main">
-        <div class="page-head"><div><h1>Withdrawal requests</h1><p>Cash is 60%. Matching 40% is reserved for Eagle land and Homes LTD. Withdrawals are member-requested on Saturdays only.</p></div></div>
-        <section class="panel">
+        <div class="page-head"><div><h1>Withdrawal requests</h1><p>Cash is 60%. Matching 40% is reserved for Eagle land and Homes LTD. Automated Friday batches deduct a flat ₦1,500 processing fee from gross balance before applying the 60/40 split.</p></div></div>
+        <section class="panel mb-3">
+          <div class="row g-2 align-items-end">
+            <div class="col-md-3">
+              <label class="form-label small mb-1" for="wdFilterMember">Member / ID</label>
+              <input class="form-control form-control-sm" id="wdFilterMember" placeholder="Search name or ZGV ID">
+            </div>
+            <div class="col-md-3">
+              <label class="form-label small mb-1" for="wdFilterBatchDate">Batch Date</label>
+              <select class="form-select form-select-sm" id="wdFilterBatchDate"><option value="">All Dates</option></select>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label small mb-1" for="wdFilterSource">Request Type</label>
+              <select class="form-select form-select-sm" id="wdFilterSource">
+                <option value="">All Types</option>
+                <option value="friday_auto">Automated Friday</option>
+                <option value="manual">Manual</option>
+              </select>
+            </div>
+            <div class="col-md-3">
+              <label class="form-label small mb-1" for="wdFilterStatus">Status</label>
+              <select class="form-select form-select-sm" id="wdFilterStatus">
+                <option value="">All Statuses</option>
+                <option value="Pending">Pending</option>
+                <option value="Approved">Approved</option>
+                <option value="Rejected">Rejected</option>
+              </select>
+            </div>
+          </div>
+        </section>
+        <section class="panel mb-3">
           <div class="table-wrap">
-            <table class="data"><thead><tr><th>Member</th><th>Cash (60%)</th><th>Eagle land and Homes LTD (40%)</th><th>Bank</th><th>Account</th><th>Date</th><th>Status</th><th>Action</th></tr></thead><tbody id="adminWithdrawalBody"><tr><td class="loading-row" colspan="8">Loading records…</td></tr></tbody></table>
+            <table class="data"><thead><tr><th>Member</th><th>Type</th><th>Gross</th><th>Fee</th><th>Net</th><th>Cash (60%)</th><th>Eagle Lands (40%)</th><th>Bank / Account</th><th>Batch / Date</th><th>Status</th><th>Action</th></tr></thead><tbody id="adminWithdrawalBody"><tr><td class="loading-row" colspan="11">Loading records…</td></tr></tbody></table>
+          </div>
+        </section>
+        <section class="panel" id="fridayBatchItemsPanel" hidden>
+          <div class="panel-head"><h2>Automated Friday Batch Log (Skipped / Ineligible / Processed)</h2></div>
+          <div class="table-wrap">
+            <table class="data"><thead><tr><th>Batch Date</th><th>Member</th><th>Gross</th><th>Fee</th><th>Net</th><th>Cash (60%)</th><th>Eagle Lands (40%)</th><th>Status</th><th>Reason</th></tr></thead><tbody id="fridayBatchItemsBody"></tbody></table>
           </div>
         </section>
       </main>

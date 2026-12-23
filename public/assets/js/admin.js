@@ -413,6 +413,30 @@
     });
     var addForm = document.getElementById("adminAddUserForm");
     if (addForm) {
+      var adminPlacementInput = document.getElementById("adminPlacementId");
+      var adminPlacementPreview = document.getElementById("adminPlacementPreview");
+      if (adminPlacementInput && adminPlacementPreview) {
+        adminPlacementInput.addEventListener("blur", function () {
+          var val = adminPlacementInput.value.trim();
+          if (!val) {
+            adminPlacementPreview.textContent = "Leave blank to place under the sponsor.";
+            adminPlacementPreview.className = "text-muted small mb-0";
+            return;
+          }
+          fetch("../api/placement-lookup.php?code=" + encodeURIComponent(val), { credentials: "same-origin" })
+            .then(function (r) { return r.json(); })
+            .then(function (res) {
+              if (res && res.ok) {
+                adminPlacementPreview.textContent = "Placement member: " + res.name + " (" + res.memberCode + ")";
+                adminPlacementPreview.className = "text-success small mb-0";
+              } else {
+                adminPlacementPreview.textContent = (res && res.error) || "Placement ID not found.";
+                adminPlacementPreview.className = "text-danger small mb-0";
+              }
+            })
+            .catch(function () {});
+        });
+      }
       addForm.addEventListener("submit", function (event) {
         event.preventDefault();
         Z.clearFormErrors(addForm);
@@ -470,6 +494,7 @@
           password: password,
           package: addForm.package.value,
           sponsor: addForm.sponsor.value.trim(),
+          placementId: addForm.placementId ? addForm.placementId.value.trim() : "",
           side: side
         }).then(function (payload) {
           button.disabled = false;
@@ -616,18 +641,124 @@
     if (!body) {
       return;
     }
-    function rows() {
-      return office.withdrawals;
+    var filterMember = document.getElementById("wdFilterMember");
+    var filterBatch = document.getElementById("wdFilterBatchDate");
+    var filterSource = document.getElementById("wdFilterSource");
+    var filterStatus = document.getElementById("wdFilterStatus");
+    var batchPanel = document.getElementById("fridayBatchItemsPanel");
+    var batchBody = document.getElementById("fridayBatchItemsBody");
+
+    function populateBatchFilter() {
+      if (!filterBatch) return;
+      var current = filterBatch.value;
+      var dates = {};
+      (office.withdrawals || []).forEach(function (w) {
+        if (w.batchDate) dates[w.batchDate] = true;
+      });
+      (office.fridayBatchItems || []).forEach(function (it) {
+        if (it.batchDate) dates[it.batchDate] = true;
+      });
+      var sorted = Object.keys(dates).sort().reverse();
+      filterBatch.innerHTML = '<option value="">All Dates</option>' + sorted.map(function (d) {
+        return '<option value="' + Z.escapeHtml(d) + '">' + Z.escapeHtml(d) + '</option>';
+      }).join("");
+      if (current && dates[current]) {
+        filterBatch.value = current;
+      }
     }
-    function paint() {
-      var list = rows();
-      body.innerHTML = list.map(function (row) {
-        var actions = row.status === "Pending"
-          ? '<button class="btn btn-approve btn-sm" data-approve="' + row.id + '">Approve</button><button class="btn btn-reject btn-sm" data-reject="' + row.id + '">Reject</button>'
-          : '<span class="text-muted small px-1">Completed</span>';
-        return "<tr><td>" + Z.escapeHtml(row.member) + "</td><td>" + Z.formatNaira(row.amount) + "</td><td>" + Z.formatNaira(row.reserved || 0) + "</td><td>" + Z.escapeHtml(row.bank) + "</td><td>" + Z.escapeHtml(row.account) + "</td><td>" + Z.escapeHtml(row.date) + '</td><td><span class="' + Z.statusClass(row.status) + '">' + Z.escapeHtml(row.status) + '</span></td><td><div class="action-row">' + actions + '<button class="btn btn-soft btn-sm" data-view="' + row.id + '">View</button></div></td></tr>';
+
+    function rows() {
+      var list = office.withdrawals || [];
+      var q = filterMember ? filterMember.value.trim().toLowerCase() : "";
+      var bd = filterBatch ? filterBatch.value : "";
+      var src = filterSource ? filterSource.value : "";
+      var st = filterStatus ? filterStatus.value : "";
+      return list.filter(function (row) {
+        if (q) {
+          var hay = ((row.member || "") + " " + (row.memberCode || "")).toLowerCase();
+          if (hay.indexOf(q) === -1) return false;
+        }
+        if (bd && row.batchDate !== bd) return false;
+        if (src && (row.sourceType || "manual") !== src) return false;
+        if (st && row.status !== st) return false;
+        return true;
+      });
+    }
+
+    function paintBatchItems() {
+      if (!batchPanel || !batchBody) return;
+      var items = office.fridayBatchItems || [];
+      var q = filterMember ? filterMember.value.trim().toLowerCase() : "";
+      var bd = filterBatch ? filterBatch.value : "";
+      var filtered = items.filter(function (it) {
+        if (q) {
+          var hay = ((it.member || "") + " " + (it.memberCode || "")).toLowerCase();
+          if (hay.indexOf(q) === -1) return false;
+        }
+        if (bd && it.batchDate !== bd) return false;
+        return true;
+      });
+      if (filtered.length < 1) {
+        batchPanel.hidden = true;
+        return;
+      }
+      batchPanel.hidden = false;
+      batchBody.innerHTML = filtered.map(function (it) {
+        var stClass = it.status === "Completed" ? "status-pill is-active" : (it.status === "Insufficient Balance" || it.status === "Failed" || it.status === "Rejected" ? "status-pill is-rejected" : "status-pill is-pending");
+        return "<tr>" +
+          "<td>" + Z.escapeHtml(it.batchDate) + "</td>" +
+          "<td><strong>" + Z.escapeHtml(it.member) + "</strong><br><small class=\"text-muted\">" + Z.escapeHtml(it.memberCode || "") + "</small></td>" +
+          "<td>" + Z.formatNaira(it.grossAmount || 0) + "</td>" +
+          "<td>" + Z.formatNaira(it.feeAmount || 0) + "</td>" +
+          "<td>" + Z.formatNaira(it.netAmount || 0) + "</td>" +
+          "<td>" + Z.formatNaira(it.cashAmount || 0) + "</td>" +
+          "<td>" + Z.formatNaira(it.reservedAmount || 0) + "</td>" +
+          '<td><span class="' + stClass + '">' + Z.escapeHtml(it.status) + "</span></td>" +
+          "<td><small>" + Z.escapeHtml(it.reason || "—") + "</small></td>" +
+          "</tr>";
       }).join("");
     }
+
+    function paint() {
+      populateBatchFilter();
+      var list = rows();
+      if (list.length < 1) {
+        body.innerHTML = '<tr><td colspan="11" class="text-center text-muted py-4">No withdrawal requests match the selected filters.</td></tr>';
+      } else {
+        body.innerHTML = list.map(function (row) {
+          var actions = row.status === "Pending"
+            ? '<button class="btn btn-approve btn-sm" data-approve="' + row.id + '">Approve</button><button class="btn btn-reject btn-sm" data-reject="' + row.id + '">Reject</button>'
+            : '<span class="text-muted small px-1">Completed</span>';
+          var isFriday = row.sourceType === "friday_auto";
+          var typeBadge = isFriday
+            ? '<span class="badge text-bg-primary">Friday Auto</span>'
+            : '<span class="badge text-bg-light text-dark border">Manual</span>';
+          var batchCol = row.batchDate ? (Z.escapeHtml(row.batchDate) + '<br><small class="text-muted">' + Z.escapeHtml(row.date) + '</small>') : Z.escapeHtml(row.date);
+          return "<tr>" +
+            "<td><strong>" + Z.escapeHtml(row.member) + "</strong><br><small class=\"text-muted\">" + Z.escapeHtml(row.memberCode || "") + "</small></td>" +
+            "<td>" + typeBadge + "</td>" +
+            "<td>" + Z.formatNaira(row.grossAmount != null ? row.grossAmount : row.amount) + "</td>" +
+            "<td>" + Z.formatNaira(row.feeAmount || 0) + "</td>" +
+            "<td>" + Z.formatNaira(row.netAmount != null ? row.netAmount : row.amount) + "</td>" +
+            "<td>" + Z.formatNaira(row.amount) + "</td>" +
+            "<td>" + Z.formatNaira(row.reserved || 0) + "</td>" +
+            "<td>" + Z.escapeHtml(row.bank) + '<br><small class="text-muted">' + Z.escapeHtml(row.account) + "</small></td>" +
+            "<td>" + batchCol + "</td>" +
+            '<td><span class="' + Z.statusClass(row.status) + '">' + Z.escapeHtml(row.status) + '</span></td>' +
+            '<td><div class="action-row">' + actions + '<button class="btn btn-soft btn-sm" data-view="' + row.id + '">View</button></div></td>' +
+            "</tr>";
+        }).join("");
+      }
+      paintBatchItems();
+    }
+
+    [filterMember, filterBatch, filterSource, filterStatus].forEach(function (el) {
+      if (el && !el.dataset.bound) {
+        el.dataset.bound = "1";
+        el.addEventListener("input", paint);
+        el.addEventListener("change", paint);
+      }
+    });
     body.addEventListener("click", function (event) {
       var approve = event.target.closest("[data-approve]");
       var reject = event.target.closest("[data-reject]");
@@ -881,6 +1012,120 @@
       if (hint) {
         hint.hidden = !data.smtpPasswordSet;
       }
+    }
+
+    function renderHeroVideo(hv) {
+      hv = hv || {};
+      var preview = document.getElementById("heroVideoPreview");
+      var srcNode = document.getElementById("heroVideoPreviewSource");
+      var statusBadge = document.getElementById("heroVideoStatus");
+      var urlInput = document.getElementById("heroVideoUrlInput");
+      var rawSrc = hv.src || "assets/videos/cellvigor-hero.mp4";
+      var resolvedSrc = /^https?:\/\//i.test(rawSrc) ? rawSrc : ("../" + rawSrc.replace(/^\/+/, ""));
+      if (srcNode && preview) {
+        srcNode.src = resolvedSrc;
+        preview.load();
+      }
+      if (statusBadge) {
+        if (hv.mode === "upload") {
+          statusBadge.textContent = "Custom Upload";
+          statusBadge.className = "badge text-bg-success";
+        } else if (hv.mode === "url") {
+          statusBadge.textContent = "External URL";
+          statusBadge.className = "badge text-bg-info";
+        } else {
+          statusBadge.textContent = "Default Video";
+          statusBadge.className = "badge text-bg-secondary";
+        }
+      }
+      if (urlInput) {
+        urlInput.value = hv.mode === "url" ? (hv.url || "") : "";
+      }
+    }
+
+    renderHeroVideo(data.heroVideo || {});
+
+    var hvUploadBtn = document.getElementById("heroVideoUploadBtn");
+    if (hvUploadBtn && !hvUploadBtn.dataset.bound) {
+      hvUploadBtn.dataset.bound = "1";
+      hvUploadBtn.addEventListener("click", function () {
+        var fileEl = document.getElementById("heroVideoFile");
+        if (!fileEl || !fileEl.files || !fileEl.files[0]) {
+          Z.showToast("Select an MP4 video file first.", "error");
+          return;
+        }
+        var fd = new FormData();
+        fd.append("action", "upload");
+        fd.append("video", fileEl.files[0]);
+        hvUploadBtn.disabled = true;
+        fetch("../api/admin-hero-video.php", {
+          method: "POST",
+          credentials: "same-origin",
+          headers: office && office.csrfToken ? { "X-CSRF-Token": office.csrfToken } : {},
+          body: fd
+        }).then(function (r) { return r.json(); }).then(function (res) {
+          hvUploadBtn.disabled = false;
+          if (!res || !res.ok) {
+            Z.showToast((res && res.error) || "Hero video upload failed.", "error");
+            return;
+          }
+          fileEl.value = "";
+          if (office.settings) office.settings.heroVideo = res.heroVideo;
+          renderHeroVideo(res.heroVideo);
+          Z.showToast("Hero background video uploaded.");
+        }).catch(function () {
+          hvUploadBtn.disabled = false;
+          Z.showToast("Could not upload hero video.", "error");
+        });
+      });
+    }
+
+    var hvUrlBtn = document.getElementById("heroVideoUrlBtn");
+    if (hvUrlBtn && !hvUrlBtn.dataset.bound) {
+      hvUrlBtn.dataset.bound = "1";
+      hvUrlBtn.addEventListener("click", function () {
+        var urlEl = document.getElementById("heroVideoUrlInput");
+        var urlVal = urlEl ? urlEl.value.trim() : "";
+        if (!urlVal) {
+          Z.showToast("Enter a video URL first.", "error");
+          return;
+        }
+        hvUrlBtn.disabled = true;
+        postJson("../api/admin-hero-video.php", { action: "set_url", url: urlVal }).then(function (res) {
+          hvUrlBtn.disabled = false;
+          if (!res || !res.ok) {
+            Z.showToast((res && res.error) || "Could not save video URL.", "error");
+            return;
+          }
+          if (office.settings) office.settings.heroVideo = res.heroVideo;
+          renderHeroVideo(res.heroVideo);
+          Z.showToast("Hero background video URL updated.");
+        }).catch(function () {
+          hvUrlBtn.disabled = false;
+          Z.showToast("Could not save video URL.", "error");
+        });
+      });
+    }
+
+    var hvResetBtn = document.getElementById("heroVideoResetBtn");
+    if (hvResetBtn && !hvResetBtn.dataset.bound) {
+      hvResetBtn.dataset.bound = "1";
+      hvResetBtn.addEventListener("click", function () {
+        hvResetBtn.disabled = true;
+        postJson("../api/admin-hero-video.php", { action: "reset" }).then(function (res) {
+          hvResetBtn.disabled = false;
+          if (!res || !res.ok) {
+            Z.showToast((res && res.error) || "Could not restore default video.", "error");
+            return;
+          }
+          if (office.settings) office.settings.heroVideo = res.heroVideo;
+          renderHeroVideo(res.heroVideo);
+          Z.showToast("Default hero background video restored.");
+        }).catch(function () {
+          hvResetBtn.disabled = false;
+          Z.showToast("Could not restore default video.", "error");
+        });
+      });
     }
     document.querySelectorAll("[data-settings-tab]").forEach(function (button) {
       button.addEventListener("click", function () {
