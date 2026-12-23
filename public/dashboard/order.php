@@ -1,9 +1,13 @@
+<?php
+require_once __DIR__ . '/../api/bootstrap.php';
+require_page_user('member', '../login');
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Order Products · Cellvigor Biorevive LTD</title>
+  <title>Order Products Â· Cellvigor Biorevive LTD</title>
   <link rel="icon" href="../assets/images/cellvigor-logo.png" type="image/png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -69,7 +73,7 @@
               <div class="mb-3">
                 <label class="form-label" for="orderQuantity">Quantity</label>
                 <input class="form-control" id="orderQuantity" name="quantity" type="number" min="1" value="1" required>
-                <p class="text-muted small mb-0 mt-1" id="orderTotalMeta">Total: —</p>
+                <p class="text-muted small mb-0 mt-1" id="orderTotalMeta">Total: â€”</p>
               </div>
               <div class="mb-3">
                 <label class="form-label" for="orderStore">Store</label>
@@ -112,7 +116,7 @@
               <div class="table-wrap">
                 <table class="data">
                   <thead><tr><th>Date</th><th>Reference</th><th>Product</th><th>Store</th><th>Payment</th><th>Status</th><th></th></tr></thead>
-                  <tbody id="memberOrderBody"><tr><td class="loading-row" colspan="7">Loading…</td></tr></tbody>
+                  <tbody id="memberOrderBody"><tr><td class="loading-row" colspan="7">Loadingâ€¦</td></tr></tbody>
                 </table>
               </div>
               <div class="empty-state" id="memberOrderEmpty" hidden>No product orders yet.</div>

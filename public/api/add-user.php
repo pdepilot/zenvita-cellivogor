@@ -88,6 +88,7 @@ try {
         session_regenerate_id(true);
         $_SESSION['user_id'] = (int) $result['userId'];
         $_SESSION['role'] = 'member';
+        touch_session_activity();
     }
     json_out([
         'ok' => true,

@@ -21,6 +21,9 @@
       <img class="login-mark" src="../assets/images/cellvigor-logo.png" alt="">
       <h1>Portal Sign-In</h1>
       <p>Enter username and password</p>
+      <?php if (isset($_GET['expired']) && (string) $_GET['expired'] === '1'): ?>
+        <div class="alert alert-warning small text-start" role="alert">Your session has expired due to 15 minutes of inactivity. Please log in again.</div>
+      <?php endif; ?>
       <div class="login-field">
         <label class="visually-hidden" for="identity">Username</label>
         <input class="form-control" id="identity" name="identity" placeholder="Enter username..." autocomplete="username" required>

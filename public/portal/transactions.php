@@ -1,9 +1,13 @@
+<?php
+require_once __DIR__ . '/../api/bootstrap.php';
+require_page_user('admin', 'login');
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Transactions · Portal · Cellvigor Biorevive LTD</title>
+  <title>Transactions Â· Portal Â· Cellvigor Biorevive LTD</title>
   <link rel="icon" href="../assets/images/cellvigor-logo.png" type="image/png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -58,7 +62,7 @@
             <select class="form-select" id="adminTxStatus"><option value="">All statuses</option><option>Pending</option><option>Approved</option><option>Paid</option><option>Rejected</option></select>
           </div>
           <div class="table-wrap" id="adminTxWrap">
-            <table class="data"><thead><tr><th>Member</th><th>Date</th><th>Transaction ID</th><th>Type</th><th>Description</th><th>Amount</th><th>Status</th></tr></thead><tbody id="adminTxBody"><tr><td class="loading-row" colspan="7">Loading records…</td></tr></tbody></table>
+            <table class="data"><thead><tr><th>Member</th><th>Date</th><th>Transaction ID</th><th>Type</th><th>Description</th><th>Amount</th><th>Status</th></tr></thead><tbody id="adminTxBody"><tr><td class="loading-row" colspan="7">Loading recordsâ€¦</td></tr></tbody></table>
           </div>
           <div class="empty-state" id="adminTxEmpty" hidden>No transactions match this filter.</div>
           <div class="pager" id="adminTxPager"></div>

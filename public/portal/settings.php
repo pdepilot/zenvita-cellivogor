@@ -1,9 +1,13 @@
+<?php
+require_once __DIR__ . '/../api/bootstrap.php';
+require_page_user('admin', 'login');
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Settings · Portal · Cellvigor Biorevive LTD</title>
+  <title>Settings Â· Portal Â· Cellvigor Biorevive LTD</title>
   <link rel="icon" href="../assets/images/cellvigor-logo.png" type="image/png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -127,7 +131,7 @@
               <div class="row g-3 mb-3">
                 <div class="col-md-6">
                   <label class="form-label" for="paystackPublicKey">Public key</label>
-                  <input class="form-control" id="paystackPublicKey" name="paystackPublicKey" placeholder="pk_live_… or pk_test_…">
+                  <input class="form-control" id="paystackPublicKey" name="paystackPublicKey" placeholder="pk_live_â€¦ or pk_test_â€¦">
                 </div>
                 <div class="col-md-6">
                   <label class="form-label" for="paystackSecretKey">Secret key</label>
@@ -136,22 +140,22 @@
               </div>
               <hr>
               <h3 class="h6">Store sales bonus</h3>
-              <p class="text-muted small">When a store’s <strong>completed</strong> sales reach the target (default ₦3,000,000), the store owner is credited the bonus you set. The bonus repeats for every additional target reached (₦3M, ₦6M, …).</p>
+              <p class="text-muted small">When a storeâ€™s <strong>completed</strong> sales reach the target (default â‚¦3,000,000), the store owner is credited the bonus you set. The bonus repeats for every additional target reached (â‚¦3M, â‚¦6M, â€¦).</p>
               <div class="row g-3">
                 <div class="col-md-6">
-                  <label class="form-label" for="storeSalesTarget">Sales target (₦)</label>
+                  <label class="form-label" for="storeSalesTarget">Sales target (â‚¦)</label>
                   <input class="form-control" id="storeSalesTarget" name="storeSalesTarget" type="number" min="1" step="1" value="3000000">
                 </div>
                 <div class="col-md-6">
-                  <label class="form-label" for="storeSalesBonus">Bonus amount (₦)</label>
+                  <label class="form-label" for="storeSalesBonus">Bonus amount (â‚¦)</label>
                   <input class="form-control" id="storeSalesBonus" name="storeSalesBonus" type="number" min="0" step="1" value="0">
                 </div>
               </div>
               <p class="mt-2 mb-0 text-muted small">Set bonus to 0 to disable payouts until you configure it.</p>
             </section>
             <section class="panel" data-settings-panel="smtp" hidden>
-              <h2>Email / SMTP · Hostinger</h2>
-              <p class="text-muted small mb-3">Uses <strong>Hostinger webmail</strong> SMTP for wallet funding and login alerts. Create the mailbox in hPanel → Emails, then enter it below. Leave password blank to keep the current one.</p>
+              <h2>Email / SMTP Â· Hostinger</h2>
+              <p class="text-muted small mb-3">Uses <strong>Hostinger webmail</strong> SMTP for wallet funding and login alerts. Create the mailbox in hPanel â†’ Emails, then enter it below. Leave password blank to keep the current one.</p>
               <div class="alert alert-light border small mb-3" role="note">
                 <strong>Hostinger settings</strong><br>
                 Host: <code>smtp.hostinger.com</code><br>

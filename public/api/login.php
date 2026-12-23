@@ -47,6 +47,7 @@ start_session();
 session_regenerate_id(true);
 $_SESSION['user_id'] = (int) $user['id'];
 $_SESSION['role'] = $user['role'];
+touch_session_activity();
 
 $loginAlert = ['ok' => false, 'sent' => 0];
 try {

@@ -1,9 +1,13 @@
+<?php
+require_once __DIR__ . '/../api/bootstrap.php';
+require_page_user('admin', 'login');
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Awards · Portal · Cellvigor Biorevive LTD</title>
+  <title>Awards Â· Portal Â· Cellvigor Biorevive LTD</title>
   <link rel="icon" href="../assets/images/cellvigor-logo.png" type="image/png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -77,7 +81,7 @@
                   </div>
                 </div>
                 <div class="mb-3">
-                  <label class="form-label" for="awardCash">Cash reward (₦)</label>
+                  <label class="form-label" for="awardCash">Cash reward (â‚¦)</label>
                   <input class="form-control" id="awardCash" name="cashAmount" type="number" min="0" step="0.01" value="80000">
                 </div>
                 <div class="mb-3">
@@ -130,7 +134,7 @@
                       <th></th>
                     </tr>
                   </thead>
-                  <tbody id="adminAwardBody"><tr><td colspan="6">Loading…</td></tr></tbody>
+                  <tbody id="adminAwardBody"><tr><td colspan="6">Loadingâ€¦</td></tr></tbody>
                 </table>
               </div>
             </section>
@@ -139,7 +143,7 @@
               <div class="table-responsive">
                 <table class="table table-sm align-middle mb-0">
                   <thead><tr><th>When</th><th>Member</th><th>Award</th><th>Cash</th><th>Material</th></tr></thead>
-                  <tbody id="adminAwardGrantBody"><tr><td colspan="5">Loading…</td></tr></tbody>
+                  <tbody id="adminAwardGrantBody"><tr><td colspan="5">Loadingâ€¦</td></tr></tbody>
                 </table>
               </div>
             </section>

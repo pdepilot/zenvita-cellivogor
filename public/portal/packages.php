@@ -1,9 +1,13 @@
+<?php
+require_once __DIR__ . '/../api/bootstrap.php';
+require_page_user('admin', 'login');
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Packages · Portal · Cellvigor Biorevive LTD</title>
+  <title>Packages Â· Portal Â· Cellvigor Biorevive LTD</title>
   <link rel="icon" href="../assets/images/cellvigor-logo.png" type="image/png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -67,7 +71,7 @@
                   <th></th>
                 </tr>
               </thead>
-              <tbody id="adminPackageBody"><tr><td class="loading-row" colspan="9">Loading packages…</td></tr></tbody>
+              <tbody id="adminPackageBody"><tr><td class="loading-row" colspan="9">Loading packagesâ€¦</td></tr></tbody>
             </table>
           </div>
         </section>

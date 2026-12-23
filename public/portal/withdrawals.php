@@ -1,9 +1,13 @@
+<?php
+require_once __DIR__ . '/../api/bootstrap.php';
+require_page_user('admin', 'login');
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Withdrawals · Portal · Cellvigor Biorevive LTD</title>
+  <title>Withdrawals Â· Portal Â· Cellvigor Biorevive LTD</title>
   <link rel="icon" href="../assets/images/cellvigor-logo.png" type="image/png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -47,7 +51,7 @@
         <div class="dropdown"><button class="profile-chip" type="button" data-bs-toggle="dropdown" aria-expanded="false"><span class="avatar">AD</span><span class="profile-meta"><strong>Admin</strong><small>PORTAL</small></span></button><ul class="dropdown-menu dropdown-menu-end"><li><a class="dropdown-item" href="settings">Settings</a></li><li><a class="dropdown-item" href="login" data-logout>Logout</a></li></ul></div>
       </header>
       <main class="app-content" id="main">
-        <div class="page-head"><div><h1>Withdrawal requests</h1><p>Cash is 60%. Matching 40% is reserved for Eagle land and Homes LTD. Automated Friday batches deduct a flat ₦1,500 processing fee from gross balance before applying the 60/40 split.</p></div></div>
+        <div class="page-head"><div><h1>Withdrawal requests</h1><p>Cash is 60%. Matching 40% is reserved for Eagle land and Homes LTD. Automated Friday batches deduct a flat â‚¦1,500 processing fee from gross balance before applying the 60/40 split.</p></div></div>
         <section class="panel mb-3">
           <div class="row g-2 align-items-end">
             <div class="col-md-3">
@@ -79,7 +83,7 @@
         </section>
         <section class="panel mb-3">
           <div class="table-wrap">
-            <table class="data"><thead><tr><th>Member</th><th>Type</th><th>Gross</th><th>Fee</th><th>Net</th><th>Cash (60%)</th><th>Eagle Lands (40%)</th><th>Bank / Account</th><th>Batch / Date</th><th>Status</th><th>Action</th></tr></thead><tbody id="adminWithdrawalBody"><tr><td class="loading-row" colspan="11">Loading records…</td></tr></tbody></table>
+            <table class="data"><thead><tr><th>Member</th><th>Type</th><th>Gross</th><th>Fee</th><th>Net</th><th>Cash (60%)</th><th>Eagle Lands (40%)</th><th>Bank / Account</th><th>Batch / Date</th><th>Status</th><th>Action</th></tr></thead><tbody id="adminWithdrawalBody"><tr><td class="loading-row" colspan="11">Loading recordsâ€¦</td></tr></tbody></table>
           </div>
         </section>
         <section class="panel" id="fridayBatchItemsPanel" hidden>

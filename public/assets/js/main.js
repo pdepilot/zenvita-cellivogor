@@ -134,7 +134,12 @@
       link.addEventListener("click", function (event) {
         event.preventDefault();
         var href = link.getAttribute("href") || "login";
+        var scope = document.body.classList.contains("admin-body") ? "admin" : "member";
         sessionStorage.removeItem("zenvitaDemoSession");
+        try {
+          localStorage.removeItem("cellvigor_last_activity_" + scope);
+          localStorage.setItem("cellvigor_session_expired_" + scope, String(Date.now()));
+        } catch (e) {}
         fetch(link.getAttribute("data-logout-api") || "../api/logout.php", {
           method: "POST",
           credentials: "same-origin"
@@ -143,6 +148,119 @@
         });
       });
     });
+  }
+
+  function initInactivityMonitor() {
+    if (!document.body.classList.contains("app-body") || !document.getElementById("appSidebar")) {
+      return;
+    }
+    var isAdmin = document.body.classList.contains("admin-body");
+    var scope = isAdmin ? "admin" : "member";
+    var loginUrl = isAdmin ? "login" : "../login";
+    var activityKey = "cellvigor_last_activity_" + scope;
+    var expiredKey = "cellvigor_session_expired_" + scope;
+    var timeoutMs = 900 * 1000;
+    var heartbeatIntervalMs = 60 * 1000;
+    var lastHeartbeatAt = Date.now();
+    var heartbeatInFlight = false;
+    var redirected = false;
+
+    function writeActivity(ts) {
+      try {
+        localStorage.removeItem(expiredKey);
+        localStorage.setItem(activityKey, String(ts));
+      } catch (e) {}
+    }
+
+    function readActivity() {
+      try {
+        var raw = Number(localStorage.getItem(activityKey) || 0);
+        return raw > 0 ? raw : Date.now();
+      } catch (e) {
+        return Date.now();
+      }
+    }
+
+    function redirectToLoginExpired(broadcast) {
+      if (redirected) {
+        return;
+      }
+      redirected = true;
+      if (broadcast) {
+        try {
+          localStorage.setItem(expiredKey, String(Date.now()));
+        } catch (e) {}
+      }
+      window.location.href = loginUrl + "?expired=1";
+    }
+
+    writeActivity(Date.now());
+
+    function sendHeartbeat() {
+      if (heartbeatInFlight || redirected) {
+        return;
+      }
+      heartbeatInFlight = true;
+      lastHeartbeatAt = Date.now();
+      fetch("../api/session-heartbeat.php", {
+        method: "POST",
+        credentials: "same-origin",
+        headers: { "Content-Type": "application/json" },
+        body: "{}"
+      }).then(function (res) {
+        if (res.status === 401) {
+          redirectToLoginExpired(true);
+        }
+      }).catch(function () {
+      }).finally(function () {
+        heartbeatInFlight = false;
+      });
+    }
+
+    function onGenuineActivity() {
+      if (redirected) {
+        return;
+      }
+      var now = Date.now();
+      writeActivity(now);
+      if ((now - lastHeartbeatAt) >= heartbeatIntervalMs) {
+        sendHeartbeat();
+      }
+    }
+
+    ["mousemove", "mousedown", "keydown", "touchstart", "scroll", "input", "change", "submit"].forEach(function (evt) {
+      window.addEventListener(evt, onGenuineActivity, { passive: true, capture: true });
+    });
+
+    window.addEventListener("storage", function (e) {
+      if (e.key === expiredKey && e.newValue) {
+        redirectToLoginExpired(false);
+      }
+    });
+
+    window.setInterval(function () {
+      if (Date.now() - readActivity() >= timeoutMs) {
+        redirectToLoginExpired(true);
+      }
+    }, 15000);
+
+    if (typeof window.fetch === "function") {
+      var origFetch = window.fetch;
+      window.fetch = function () {
+        return origFetch.apply(window, arguments).then(function (res) {
+          if (res && res.status === 401) {
+            try {
+              res.clone().json().then(function (data) {
+                if (data && (data.expired || data.code === "SESSION_EXPIRED")) {
+                  redirectToLoginExpired(true);
+                }
+              }).catch(function () {});
+            } catch (e) {}
+          }
+          return res;
+        });
+      };
+    }
   }
 
   function closeSidebar() {
@@ -393,6 +511,11 @@
           return;
         }
         sessionStorage.removeItem("zenvitaDemoSession");
+        var loginScope = role === "admin" ? "admin" : "member";
+        try {
+          localStorage.removeItem("cellvigor_session_expired_" + loginScope);
+          localStorage.setItem("cellvigor_last_activity_" + loginScope, String(Date.now()));
+        } catch (e) {}
         window.location.href = form.getAttribute("data-next") || "dashboard/index";
       }).catch(function () {
         if (submit) {
@@ -557,6 +680,7 @@
     initPasswordToggles();
     initPlaceholderLinks();
     initLogout();
+    initInactivityMonitor();
     initSidebar();
     initPackageSelection();
     initRegister();

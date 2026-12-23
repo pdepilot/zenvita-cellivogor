@@ -1,9 +1,13 @@
+<?php
+require_once __DIR__ . '/../api/bootstrap.php';
+require_page_user('member', '../login');
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Withdrawals · Cellvigor Biorevive LTD</title>
+  <title>Withdrawals Â· Cellvigor Biorevive LTD</title>
   <link rel="icon" href="../assets/images/cellvigor-logo.png" type="image/png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -42,20 +46,20 @@
     <div class="app-main">
       <header class="app-topbar">
         <button class="icon-btn menu-toggle" id="sidebarToggle" type="button" aria-expanded="false" aria-controls="appSidebar" aria-label="Open menu"><i class="bi bi-list"></i></button>
-        <div class="topbar-title"><strong>Withdrawals</strong><small>Saturdays only · 60% cash</small></div>
+        <div class="topbar-title"><strong>Withdrawals</strong><small>Saturdays only Â· 60% cash</small></div>
         <div class="dropdown"><button class="icon-btn" type="button" data-bs-toggle="dropdown" aria-label="Notifications"><i class="bi bi-bell"></i><span class="notify-dot" id="notifyDot"></span></button><div class="dropdown-menu dropdown-menu-end notify-menu" id="notifyMenu"></div></div>
         <div class="dropdown"><button class="profile-chip" type="button" data-bs-toggle="dropdown" aria-expanded="false"><span class="avatar" data-user-avatar>AO</span><span class="profile-meta"><strong data-user-name>Member</strong><small data-user-package>Member</small></span></button><ul class="dropdown-menu dropdown-menu-end"><li><a class="dropdown-item" href="profile">Profile</a></li><li><a class="dropdown-item" href="../login" data-logout>Logout</a></li></ul></div>
       </header>
       <main class="app-content" id="main">
-        <div class="page-head"><div><h1>Request a withdrawal</h1><p id="withdrawPolicyNote">Cash withdrawals are allowed only on Saturdays. Vision–Platinum plans use the 60/40 Eagle land and Homes LTD split; plans below Vision do not.</p></div></div>
+        <div class="page-head"><div><h1>Request a withdrawal</h1><p id="withdrawPolicyNote">Cash withdrawals are allowed only on Saturdays. Visionâ€“Platinum plans use the 60/40 Eagle land and Homes LTD split; plans below Vision do not.</p></div></div>
         <section class="wallet-row mb-3">
-          <article class="wallet-card"><span>Wallet Balance</span><strong id="availableBalance">…</strong></article>
-          <article class="wallet-card"><span id="withdrawableCardLabel">Withdrawable Now (60%)</span><strong id="withdrawableBalance">…</strong></article>
-          <article class="wallet-card"><span id="eagleLandsCardLabel">Eagle land and Homes LTD Reserve (40%)</span><strong id="eagleLandsBalance">…</strong><a href="eagle-lands">Open Eagle land and Homes LTD</a></article>
+          <article class="wallet-card"><span>Wallet Balance</span><strong id="availableBalance">â€¦</strong></article>
+          <article class="wallet-card"><span id="withdrawableCardLabel">Withdrawable Now (60%)</span><strong id="withdrawableBalance">â€¦</strong></article>
+          <article class="wallet-card"><span id="eagleLandsCardLabel">Eagle land and Homes LTD Reserve (40%)</span><strong id="eagleLandsBalance">â€¦</strong><a href="eagle-lands">Open Eagle land and Homes LTD</a></article>
         </section>
         <section class="withdraw-layout">
           <form class="panel" id="withdrawalForm" novalidate>
-            <p class="mb-1" id="withdrawDayBadge">Checking withdrawal day…</p>
+            <p class="mb-1" id="withdrawDayBadge">Checking withdrawal dayâ€¦</p>
             <div class="mb-3"><label class="form-label" for="amount" id="withdrawAmountLabel">Cash Withdrawal Amount (60%)</label><input class="form-control" id="amount" name="amount" type="number" min="1000" step="1" required><p class="field-error" id="amount-error"></p><p class="text-muted small mb-0" id="reservePreview"></p></div>
             <div class="mb-3"><label class="form-label" for="bank">Bank Name</label><input class="form-control" id="bank" name="bank" required><p class="field-error" id="bank-error"></p></div>
             <div class="mb-3"><label class="form-label" for="accountName">Account Name</label><input class="form-control" id="accountName" name="accountName" required><p class="field-error" id="accountName-error"></p></div>
@@ -67,7 +71,7 @@
             <div class="table-wrap">
               <table class="data withdrawal-table">
                 <thead><tr><th>Date</th><th id="withdrawCashHead">Cash (60%)</th><th id="withdrawEagleHead">Eagle land and Homes LTD (40%)</th><th>Bank</th><th>Status</th></tr></thead>
-                <tbody id="withdrawalBody"><tr><td class="loading-row" colspan="5">Loading records…</td></tr></tbody>
+                <tbody id="withdrawalBody"><tr><td class="loading-row" colspan="5">Loading recordsâ€¦</td></tr></tbody>
               </table>
             </div>
             <div class="empty-state" id="withdrawalEmpty" hidden>No withdrawal requests yet.</div>

@@ -1,9 +1,13 @@
+<?php
+require_once __DIR__ . '/../api/bootstrap.php';
+require_page_user('member', '../login');
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>My Package · Cellvigor Biorevive LTD</title>
+  <title>My Package Â· Cellvigor Biorevive LTD</title>
   <link rel="icon" href="../assets/images/cellvigor-logo.png" type="image/png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -49,7 +53,7 @@
       <main class="app-content" id="main">
         <div class="page-head"><div><h1>Current package</h1><p>Benefits below are the stored plan for the package on this account. An upgrade is not charged from this screen.</p></div></div>
         <section class="row g-3 mb-4">
-          <div class="col-lg-4"><article class="current-package"><p class="mb-1">Current package</p><h2 id="currentPackageName">Vision</h2><p id="currentPackagePrice" class="serif" style="font-size:2rem;">₦150,000</p><p id="currentPackageMeta"></p></article></div>
+          <div class="col-lg-4"><article class="current-package"><p class="mb-1">Current package</p><h2 id="currentPackageName">Vision</h2><p id="currentPackagePrice" class="serif" style="font-size:2rem;">â‚¦150,000</p><p id="currentPackageMeta"></p></article></div>
           <div class="col-lg-8"><article class="panel h-100"><h2>Package benefits</h2><ul class="benefit-list" id="packageBenefits"></ul></article></div>
         </section>
         <section>

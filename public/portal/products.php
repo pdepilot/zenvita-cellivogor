@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../api/bootstrap.php';
+require_page_user('admin', 'login');
 ensure_product_landing_columns();
 ?>
 <!DOCTYPE html>

@@ -211,15 +211,80 @@ function db(): PDO
     return $pdo;
 }
 
+const SESSION_INACTIVITY_TIMEOUT = 900;
+const SESSION_EXPIRED_MESSAGE = 'Your session has expired due to 15 minutes of inactivity. Please log in again.';
+
+function is_https_request(): bool
+{
+    if (!empty($_SERVER['HTTPS']) && strtolower((string) $_SERVER['HTTPS']) !== 'off') {
+        return true;
+    }
+    if (isset($_SERVER['SERVER_PORT']) && (int) $_SERVER['SERVER_PORT'] === 443) {
+        return true;
+    }
+    if (!empty($_SERVER['HTTP_X_FORWARDED_PROTO']) && strtolower((string) $_SERVER['HTTP_X_FORWARDED_PROTO']) === 'https') {
+        return true;
+    }
+    return false;
+}
+
 function start_session(): void
 {
     if (session_status() === PHP_SESSION_NONE) {
-        session_set_cookie_params([
-            'httponly' => true,
-            'samesite' => 'Lax',
-            'path' => '/',
-        ]);
+        if (!headers_sent()) {
+            @ini_set('session.use_strict_mode', '1');
+            @ini_set('session.use_only_cookies', '1');
+            session_set_cookie_params([
+                'lifetime' => 0,
+                'path' => '/',
+                'httponly' => true,
+                'samesite' => 'Lax',
+                'secure' => is_https_request(),
+            ]);
+        }
         session_start();
+    }
+}
+
+function destroy_authenticated_session(): void
+{
+    if (session_status() === PHP_SESSION_NONE) {
+        start_session();
+    }
+    $_SESSION = [];
+    if (ini_get('session.use_cookies') && !headers_sent()) {
+        $params = session_get_cookie_params();
+        setcookie(session_name(), '', [
+            'expires' => time() - 42000,
+            'path' => $params['path'] ?? '/',
+            'domain' => $params['domain'] ?? '',
+            'secure' => (bool) ($params['secure'] ?? is_https_request()),
+            'httponly' => (bool) ($params['httponly'] ?? true),
+            'samesite' => $params['samesite'] ?? 'Lax',
+        ]);
+    }
+    if (session_status() === PHP_SESSION_ACTIVE) {
+        session_destroy();
+    }
+}
+
+function is_session_expired(?int $now = null): bool
+{
+    if (empty($_SESSION['user_id'])) {
+        return false;
+    }
+    $now = $now ?? time();
+    $lastActivity = isset($_SESSION['last_activity']) ? (int) $_SESSION['last_activity'] : 0;
+    if ($lastActivity > 0 && ($now - $lastActivity) > SESSION_INACTIVITY_TIMEOUT) {
+        return true;
+    }
+    return false;
+}
+
+function touch_session_activity(?int $now = null): void
+{
+    if (session_status() === PHP_SESSION_ACTIVE || !empty($_SESSION['user_id'])) {
+        $_SESSION['last_activity'] = $now ?? time();
     }
 }
 
@@ -2237,6 +2302,10 @@ function current_user(): ?array
     if (empty($_SESSION['user_id'])) {
         return null;
     }
+    if (is_session_expired()) {
+        destroy_authenticated_session();
+        return null;
+    }
     ensure_award_rank_schema();
     ensure_pv_awards_schema();
     $pdo = db();
@@ -2740,17 +2809,54 @@ function withdrawal_split(float $cashAmount, ?array $user = null): array
 
 function require_user(?string $role = null): array
 {
+    start_session();
+    if (!empty($_SESSION['user_id']) && is_session_expired()) {
+        destroy_authenticated_session();
+        json_out([
+            'ok' => false,
+            'code' => 'SESSION_EXPIRED',
+            'expired' => true,
+            'error' => SESSION_EXPIRED_MESSAGE,
+        ], 401);
+    }
     $user = current_user();
     if (!$user) {
         json_out(['ok' => false, 'error' => 'Sign in required.'], 401);
     }
     if (($user['status'] ?? '') === 'suspended') {
-        $_SESSION = [];
+        destroy_authenticated_session();
         json_out(['ok' => false, 'error' => 'This account has been suspended or deactivated.'], 403);
     }
     if ($role !== null && $user['role'] !== $role) {
         json_out(['ok' => false, 'error' => 'This account cannot open that area.'], 403);
     }
+    return $user;
+}
+
+function require_page_user(string $role, string $loginUrl): array
+{
+    start_session();
+    if (!headers_sent()) {
+        header('Cache-Control: no-store, no-cache, must-revalidate, max-age=0');
+        header('Pragma: no-cache');
+    }
+    if (empty($_SESSION['user_id'])) {
+        header('Location: ' . $loginUrl);
+        exit;
+    }
+    if (is_session_expired()) {
+        destroy_authenticated_session();
+        $sep = str_contains($loginUrl, '?') ? '&' : '?';
+        header('Location: ' . $loginUrl . $sep . 'expired=1');
+        exit;
+    }
+    $user = current_user();
+    if (!$user || ($user['status'] ?? '') === 'suspended' || ($user['role'] ?? '') !== $role) {
+        destroy_authenticated_session();
+        header('Location: ' . $loginUrl);
+        exit;
+    }
+    touch_session_activity();
     return $user;
 }
 
@@ -2770,6 +2876,9 @@ function verify_csrf_token(?string $token = null): void
     $provided = $token ?? ($_SERVER['HTTP_X_CSRF_TOKEN'] ?? ($_POST['_csrf'] ?? ''));
     if ($expected === '' || !is_string($provided) || !hash_equals($expected, $provided)) {
         json_out(['ok' => false, 'error' => 'Invalid or missing security token. Please refresh and try again.'], 403);
+    }
+    if (!empty($_SESSION['user_id'])) {
+        touch_session_activity();
     }
 }
 

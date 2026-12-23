@@ -1,9 +1,13 @@
+<?php
+require_once __DIR__ . '/../api/bootstrap.php';
+require_page_user('member', '../login');
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Awards · Cellvigor Biorevive LTD</title>
+  <title>Awards Â· Cellvigor Biorevive LTD</title>
   <link rel="icon" href="../assets/images/cellvigor-logo.png" type="image/png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -54,13 +58,13 @@
           </div>
         </div>
         <section class="office-cards mb-3" aria-label="Your cumulative PV">
-          <article class="point-card left"><span>Your Cumulative Left PV</span><strong id="awardPageCumLeft">…</strong><small>Lifetime</small></article>
-          <article class="point-card right"><span>Your Cumulative Right PV</span><strong id="awardPageCumRight">…</strong><small>Lifetime</small></article>
-          <article class="soft-card"><span>Earned awards</span><strong id="awardPageEarnedCount">…</strong><small id="awardPageTotalCount">of 0 active</small></article>
+          <article class="point-card left"><span>Your Cumulative Left PV</span><strong id="awardPageCumLeft">â€¦</strong><small>Lifetime</small></article>
+          <article class="point-card right"><span>Your Cumulative Right PV</span><strong id="awardPageCumRight">â€¦</strong><small>Lifetime</small></article>
+          <article class="soft-card"><span>Earned awards</span><strong id="awardPageEarnedCount">â€¦</strong><small id="awardPageTotalCount">of 0 active</small></article>
         </section>
         <section class="panel">
           <div class="panel-head"><h2>All awards</h2></div>
-          <div id="memberAwardsMount" class="awards-grid"><p class="mb-0 text-muted">Loading awards…</p></div>
+          <div id="memberAwardsMount" class="awards-grid"><p class="mb-0 text-muted">Loading awardsâ€¦</p></div>
         </section>
       </main>
       <footer class="app-footer">Cellvigor Biorevive LTD</footer>

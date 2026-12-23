@@ -1,5 +1,6 @@
 <?php
 require_once __DIR__ . '/../api/bootstrap.php';
+require_page_user('admin', 'login');
 $pdo = db();
 ensure_package_description_column($pdo);
 $packages = $pdo->query(

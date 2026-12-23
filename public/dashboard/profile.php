@@ -1,9 +1,13 @@
+<?php
+require_once __DIR__ . '/../api/bootstrap.php';
+require_page_user('member', '../login');
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Profile · Cellvigor Biorevive LTD</title>
+  <title>Profile Â· Cellvigor Biorevive LTD</title>
   <link rel="icon" href="../assets/images/cellvigor-logo.png" type="image/png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -60,7 +64,7 @@
             <div class="col-lg-6"><section class="panel"><h2>Contact Information</h2><div class="mb-3"><label class="form-label" for="email">Email</label><input class="form-control" id="email" name="email" type="email" readonly><p class="field-error" id="email-error"></p></div><div class="mb-3"><label class="form-label" for="phone">Phone</label><input class="form-control" id="phone" name="phone" readonly><p class="field-error" id="phone-error"></p></div><div><label class="form-label" for="country">Country</label><input class="form-control" id="country" name="country" readonly></div></section></div>
             <div class="col-lg-6"><section class="panel"><h2>Referral Information</h2><div class="mb-3"><label class="form-label" for="referralId">Referral ID</label><input class="form-control" id="referralId" name="referralId" readonly></div><div class="mb-3"><label class="form-label" for="sponsor">Sponsor code</label><input class="form-control" id="sponsor" name="sponsor" readonly></div><div class="mb-3"><label class="form-label" for="placementId">Placement ID</label><input class="form-control" id="placementId" name="placementId" readonly></div><div class="mb-3"><label class="form-label" for="placementSide">Placement side</label><input class="form-control" id="placementSide" name="placementSide" readonly></div><div><label class="form-label" for="accountPackage">Account package</label><input class="form-control" id="accountPackage" name="accountPackage" data-user-package readonly></div></section></div>
             <div class="col-lg-6"><section class="panel"><h2>Bank Information</h2><div class="mb-3"><label class="form-label" for="bank">Bank name</label><input class="form-control" id="bank" name="bank" readonly></div><div class="mb-3"><label class="form-label" for="accountName">Account name</label><input class="form-control" id="accountName" name="accountName" readonly></div><div><label class="form-label" for="accountNumber">Account number</label><input class="form-control" id="accountNumber" name="accountNumber" readonly><p class="field-error" id="accountNumber-error"></p></div></section></div>
-            <div class="col-12"><section class="panel"><h2>Linked Accounts &amp; Primary Wallet</h2><p class="text-muted small mb-3">Accounts sharing your email address deduct upgrade and withdrawal fees from the designated Primary Account wallet.</p><div id="linkedAccountsMount"><p class="mb-0 text-muted">Loading linked accounts…</p></div></section></div>
+            <div class="col-12"><section class="panel"><h2>Linked Accounts &amp; Primary Wallet</h2><p class="text-muted small mb-3">Accounts sharing your email address deduct upgrade and withdrawal fees from the designated Primary Account wallet.</p><div id="linkedAccountsMount"><p class="mb-0 text-muted">Loading linked accountsâ€¦</p></div></section></div>
             <div class="col-12"><section class="panel"><h2>Security</h2><p>Ensure you use a strong password with at least 8 characters to secure your backoffice account.</p><button class="btn btn-brand" type="submit" id="saveProfile" disabled>Save Changes</button></section></div>
           </div>
         </form>

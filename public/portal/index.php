@@ -1,9 +1,13 @@
+<?php
+require_once __DIR__ . '/../api/bootstrap.php';
+require_page_user('admin', 'login');
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Portal · Cellvigor Biorevive LTD</title>
+  <title>Portal Â· Cellvigor Biorevive LTD</title>
   <link rel="icon" href="../assets/images/cellvigor-logo.png" type="image/png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -49,14 +53,14 @@
       <main class="app-content" id="main">
         <div class="page-head"><div><h1>Overview</h1><p>Members, volume, commissions, and the withdrawal queue stored in the database.</p></div></div>
         <section class="stat-grid mb-3">
-          <article class="stat-card"><span>Total Members</span><strong id="statMembers">…</strong></article>
-          <article class="stat-card"><span>Active Members</span><strong id="statActive">…</strong></article>
-          <article class="stat-card"><span>Total PV</span><strong id="statPv">…</strong></article>
-          <article class="stat-card"><span>Cumulative Left PV</span><strong id="statCumLeftPv">…</strong></article>
-          <article class="stat-card"><span>Cumulative Right PV</span><strong id="statCumRightPv">…</strong></article>
-          <article class="stat-card"><span>Total Commissions</span><strong id="statCommissions">…</strong></article>
-          <article class="stat-card"><span>Pending Withdrawals</span><strong id="statPending">…</strong></article>
-          <article class="stat-card"><span>Total Transactions</span><strong id="statTransactions">…</strong></article>
+          <article class="stat-card"><span>Total Members</span><strong id="statMembers">â€¦</strong></article>
+          <article class="stat-card"><span>Active Members</span><strong id="statActive">â€¦</strong></article>
+          <article class="stat-card"><span>Total PV</span><strong id="statPv">â€¦</strong></article>
+          <article class="stat-card"><span>Cumulative Left PV</span><strong id="statCumLeftPv">â€¦</strong></article>
+          <article class="stat-card"><span>Cumulative Right PV</span><strong id="statCumRightPv">â€¦</strong></article>
+          <article class="stat-card"><span>Total Commissions</span><strong id="statCommissions">â€¦</strong></article>
+          <article class="stat-card"><span>Pending Withdrawals</span><strong id="statPending">â€¦</strong></article>
+          <article class="stat-card"><span>Total Transactions</span><strong id="statTransactions">â€¦</strong></article>
         </section>
         <section class="row g-3">
           <div class="col-lg-4"><article class="panel h-100"><h2>Recent activity</h2><ul class="activity-list" id="recentActivity"></ul></article></div>
@@ -67,11 +71,11 @@
           <div class="col-12">
             <article class="panel">
               <div class="panel-head"><h2>PV awards</h2><a href="awards">Manage awards</a></div>
-              <p class="mb-2">Active awards: <strong id="statActiveAwards">…</strong></p>
+              <p class="mb-2">Active awards: <strong id="statActiveAwards">â€¦</strong></p>
               <div class="table-responsive">
                 <table class="table table-sm align-middle mb-0">
                   <thead><tr><th>When</th><th>Member</th><th>Award</th><th>Cash</th><th>Material</th></tr></thead>
-                  <tbody id="adminHomeAwardGrants"><tr><td colspan="5">Loading…</td></tr></tbody>
+                  <tbody id="adminHomeAwardGrants"><tr><td colspan="5">Loadingâ€¦</td></tr></tbody>
                 </table>
               </div>
             </article>

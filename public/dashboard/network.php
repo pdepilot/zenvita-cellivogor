@@ -1,9 +1,13 @@
+<?php
+require_once __DIR__ . '/../api/bootstrap.php';
+require_page_user('member', '../login');
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>My Network · Cellvigor Biorevive LTD</title>
+  <title>My Network Â· Cellvigor Biorevive LTD</title>
   <link rel="icon" href="../assets/images/cellvigor-logo.png" type="image/png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -49,10 +53,10 @@
       <main class="app-content" id="main">
         <div class="page-head"><div><h1>My Network</h1><p>Search the stored team, then filter the left team, right team, and generation.</p></div></div>
         <section class="summary-pills mb-3">
-          <div><span>Left Team</span><strong id="teamLeftCount">…</strong></div>
-          <div><span>Right Team</span><strong id="teamRightCount">…</strong></div>
-          <div><span>Active Members</span><strong id="teamActive">…</strong></div>
-          <div><span>Inactive Members</span><strong id="teamInactive">…</strong></div>
+          <div><span>Left Team</span><strong id="teamLeftCount">â€¦</strong></div>
+          <div><span>Right Team</span><strong id="teamRightCount">â€¦</strong></div>
+          <div><span>Active Members</span><strong id="teamActive">â€¦</strong></div>
+          <div><span>Inactive Members</span><strong id="teamInactive">â€¦</strong></div>
         </section>
         <section class="panel mb-3">
           <div class="panel-head">

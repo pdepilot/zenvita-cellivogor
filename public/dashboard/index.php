@@ -1,9 +1,13 @@
+<?php
+require_once __DIR__ . '/../api/bootstrap.php';
+require_page_user('member', '../login');
+?>
 <!DOCTYPE html>
 <html lang="en">
 <head>
   <meta charset="UTF-8">
   <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
-  <title>Dashboard · Cellvigor Biorevive LTD</title>
+  <title>Dashboard Â· Cellvigor Biorevive LTD</title>
   <link rel="icon" href="../assets/images/cellvigor-logo.png" type="image/png">
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
@@ -72,31 +76,31 @@
           <button class="btn" type="button" data-copy-target="referralLink" data-copy-suffix="&amp;pt=right">Right Link</button>
         </div>
         <section class="office-cards" aria-label="Summary">
-          <article class="point-card left"><span>Remaining Left Points</span><strong id="statLeft">…</strong><small>PV</small></article>
-          <article class="point-card right"><span>Remaining Right Points</span><strong id="statRight">…</strong><small>PV</small></article>
-          <article class="soft-card"><span>Overall Downlines</span><strong id="statTeam">…</strong><a href="network">Click here for more details</a></article>
+          <article class="point-card left"><span>Remaining Left Points</span><strong id="statLeft">â€¦</strong><small>PV</small></article>
+          <article class="point-card right"><span>Remaining Right Points</span><strong id="statRight">â€¦</strong><small>PV</small></article>
+          <article class="soft-card"><span>Overall Downlines</span><strong id="statTeam">â€¦</strong><a href="network">Click here for more details</a></article>
         </section>
         <section class="office-cards" aria-label="Cumulative and Monthly PV">
-          <article class="point-card left"><span>Cumulative Left PV</span><strong id="statCumLeft">…</strong><small>Lifetime</small></article>
-          <article class="point-card right"><span>Cumulative Right PV</span><strong id="statCumRight">…</strong><small>Lifetime</small></article>
-          <article class="soft-card"><span>Monthly Lesser-Leg PV</span><strong id="statMonthlyLesserPv">…</strong><small id="statMonthlyPeriod">This month</small></article>
-          <article class="soft-card"><span>Daily Binary Pairing</span><strong id="statDailyBinary">…</strong><small><span id="statDailyPairs">0</span> pairs today</small></article>
+          <article class="point-card left"><span>Cumulative Left PV</span><strong id="statCumLeft">â€¦</strong><small>Lifetime</small></article>
+          <article class="point-card right"><span>Cumulative Right PV</span><strong id="statCumRight">â€¦</strong><small>Lifetime</small></article>
+          <article class="soft-card"><span>Monthly Lesser-Leg PV</span><strong id="statMonthlyLesserPv">â€¦</strong><small id="statMonthlyPeriod">This month</small></article>
+          <article class="soft-card"><span>Daily Binary Pairing</span><strong id="statDailyBinary">â€¦</strong><small><span id="statDailyPairs">0</span> pairs today</small></article>
         </section>
         <section class="wallet-row mb-3">
           <article class="wallet-card">
             <span>PV awards</span>
-            <strong id="statAwardsEarned">…</strong>
+            <strong id="statAwardsEarned">â€¦</strong>
             <a href="awards">Open awards page</a>
           </article>
         </section>
         <section class="wallet-row">
-          <article class="wallet-card"><span>Transaction Wallet</span><strong id="statBalance">…</strong><a href="transactions">Click here for more details</a></article>
-          <article class="wallet-card"><span>Bonus Earnings Wallet</span><strong id="statEarnings">…</strong><a href="commissions">Click here for more details</a></article>
-          <article class="wallet-card"><span>Unilevel Earnings Wallet</span><strong id="sumIndirect">…</strong><a href="commissions#indirect">Click here for more details</a></article>
+          <article class="wallet-card"><span>Transaction Wallet</span><strong id="statBalance">â€¦</strong><a href="transactions">Click here for more details</a></article>
+          <article class="wallet-card"><span>Bonus Earnings Wallet</span><strong id="statEarnings">â€¦</strong><a href="commissions">Click here for more details</a></article>
+          <article class="wallet-card"><span>Unilevel Earnings Wallet</span><strong id="sumIndirect">â€¦</strong><a href="commissions#indirect">Click here for more details</a></article>
         </section>
         <section class="wallet-row">
-          <article class="wallet-card"><span id="statWithdrawableLabel">Withdrawable (60%)</span><strong id="statWithdrawable">…</strong><a href="withdrawals">Saturdays only</a></article>
-          <article class="wallet-card"><span id="statEagleLandsLabel">Eagle land and Homes LTD Reserve (40%)</span><strong id="statEagleLands">…</strong><a href="eagle-lands">Open Eagle land and Homes LTD</a></article>
+          <article class="wallet-card"><span id="statWithdrawableLabel">Withdrawable (60%)</span><strong id="statWithdrawable">â€¦</strong><a href="withdrawals">Saturdays only</a></article>
+          <article class="wallet-card"><span id="statEagleLandsLabel">Eagle land and Homes LTD Reserve (40%)</span><strong id="statEagleLands">â€¦</strong><a href="eagle-lands">Open Eagle land and Homes LTD</a></article>
         </section>
         <p class="visually-hidden" id="statPv"></p>
         <p class="visually-hidden" id="statDirect"></p>
@@ -104,10 +108,10 @@
           <article class="panel">
             <div class="panel-head"><h2>Network summary</h2></div>
             <div class="summary-pills">
-              <div><span>Left Team</span><strong id="teamLeftCount">…</strong></div>
-              <div><span>Right Team</span><strong id="teamRightCount">…</strong></div>
-              <div><span>Active Members</span><strong id="teamActive">…</strong></div>
-              <div><span>Inactive Members</span><strong id="teamInactive">…</strong></div>
+              <div><span>Left Team</span><strong id="teamLeftCount">â€¦</strong></div>
+              <div><span>Right Team</span><strong id="teamRightCount">â€¦</strong></div>
+              <div><span>Active Members</span><strong id="teamActive">â€¦</strong></div>
+              <div><span>Inactive Members</span><strong id="teamInactive">â€¦</strong></div>
             </div>
           </article>
           <article class="panel">
@@ -121,17 +125,17 @@
             <strong>Account package</strong>
             <div>Current package</div>
             <div class="rank-name" data-user-package>Crystal</div>
-            <div class="small mt-1"><span id="statPackagePrice">…</span> · <span id="statPackagePv">…</span> PV</div>
+            <div class="small mt-1"><span id="statPackagePrice">â€¦</span> Â· <span id="statPackagePv">â€¦</span> PV</div>
             <div>Remaining PV is after 40 PV pairing. Monthly lesser-leg PV resets each calendar month for awards.</div>
           </article>
           <article class="soft-card">
-            <span>Direct referrals</span><strong id="sumDirect">…</strong>
-            <span>Indirect referrals</span><strong id="sumIndirectDash">…</strong>
-            <span>Pairing</span><strong id="sumPairing">…</strong>
-            <span>Upgrade</span><strong id="sumUpgrade">…</strong>
-            <span>Unilevel</span><strong id="sumUnilevel">…</strong>
-            <span>Personal repurchase</span><strong id="sumPersonalRepurchase">…</strong>
-            <span>Celebration bonus</span><strong id="sumCelebration">…</strong>
+            <span>Direct referrals</span><strong id="sumDirect">â€¦</strong>
+            <span>Indirect referrals</span><strong id="sumIndirectDash">â€¦</strong>
+            <span>Pairing</span><strong id="sumPairing">â€¦</strong>
+            <span>Upgrade</span><strong id="sumUpgrade">â€¦</strong>
+            <span>Unilevel</span><strong id="sumUnilevel">â€¦</strong>
+            <span>Personal repurchase</span><strong id="sumPersonalRepurchase">â€¦</strong>
+            <span>Celebration bonus</span><strong id="sumCelebration">â€¦</strong>
           </article>
         </section>
         <section class="panel mb-3">
@@ -139,7 +143,7 @@
           <div class="table-wrap">
             <table class="data">
               <thead><tr><th>Date</th><th>Member</th><th>Commission Type</th><th>Package</th><th>PV</th><th>Amount</th><th>Status</th></tr></thead>
-              <tbody id="recentCommissionBody"><tr><td class="loading-row" colspan="7">Loading records…</td></tr></tbody>
+              <tbody id="recentCommissionBody"><tr><td class="loading-row" colspan="7">Loading recordsâ€¦</td></tr></tbody>
             </table>
           </div>
         </section>
@@ -149,7 +153,7 @@
           <div class="col-lg-4"><article class="panel"><h2>Team Growth</h2><div class="chart-box"><canvas id="teamChart" aria-label="Team size"></canvas></div></article></div>
         </section>
       </main>
-      <footer class="app-footer">Copyright © Cellvigor Biorevive LTD 2026</footer>
+      <footer class="app-footer">Copyright Â© Cellvigor Biorevive LTD 2026</footer>
     </div>
   </div>
   <script src="https://cdn.jsdelivr.net/npm/bootstrap@5.3.3/dist/js/bootstrap.bundle.min.js"></script>
