@@ -620,7 +620,7 @@ function sanitize_audit_payload($value)
  */
 function record_admin_audit(
     PDO $pdo,
-    int $adminUserId,
+    ?int $adminUserId,
     string $actionType,
     ?int $targetUserId,
     string $entityType,
@@ -628,12 +628,24 @@ function record_admin_audit(
     string $targetKey,
     $before,
     $after,
-    string $reason
+    string $reason,
+    string $actorType = 'admin'
 ): int {
     $reasonClean = trim($reason);
     if ($reasonClean === '') {
         throw new RuntimeException('AUDIT_REASON_REQUIRED');
     }
+    $actorTypeClean = strtolower(trim($actorType));
+    if (!in_array($actorTypeClean, ['admin', 'system', 'cron'], true)) {
+        throw new InvalidArgumentException('INVALID_AUDIT_ACTOR_TYPE');
+    }
+    if ($adminUserId === null || $adminUserId <= 0) {
+        $adminUserId = null;
+        if ($actorTypeClean === 'admin') {
+            $actorTypeClean = 'system';
+        }
+    }
+
     $beforeJson = $before !== null ? json_encode(sanitize_audit_payload($before), JSON_UNESCAPED_UNICODE) : null;
     $afterJson = $after !== null ? json_encode(sanitize_audit_payload($after), JSON_UNESCAPED_UNICODE) : null;
 
@@ -644,22 +656,51 @@ function record_admin_audit(
             throw new RuntimeException('AUDIT_SCHEMA_MISSING');
         }
     }
-    $stmt = $pdo->prepare(
-        'INSERT INTO compensation_audit_log
-            (admin_user_id, target_user_id, action_type, entity_type, entity_id, target_key, before_json, after_json, reason)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
-    );
-    $stmt->execute([
-        $adminUserId,
-        $targetUserId,
-        $actionType,
-        $entityType,
-        $entityId,
-        $targetKey,
-        $beforeJson,
-        $afterJson,
-        mb_substr($reasonClean, 0, 255),
-    ]);
+
+    $hasActorType = in_array('actor_type', $cols, true);
+    if ($adminUserId === null) {
+        $adminColMeta = $pdo->query("SHOW COLUMNS FROM compensation_audit_log LIKE 'admin_user_id'")->fetch(PDO::FETCH_ASSOC);
+        if (!$adminColMeta || strtoupper((string) ($adminColMeta['Null'] ?? 'NO')) !== 'YES' || !$hasActorType) {
+            throw new RuntimeException('AUDIT_SYSTEM_ACTOR_SCHEMA_MISSING');
+        }
+    }
+
+    if ($hasActorType) {
+        $stmt = $pdo->prepare(
+            'INSERT INTO compensation_audit_log
+                (admin_user_id, actor_type, target_user_id, action_type, entity_type, entity_id, target_key, before_json, after_json, reason)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        );
+        $stmt->execute([
+            $adminUserId,
+            $actorTypeClean,
+            $targetUserId,
+            $actionType,
+            $entityType,
+            $entityId,
+            $targetKey,
+            $beforeJson,
+            $afterJson,
+            mb_substr($reasonClean, 0, 255),
+        ]);
+    } else {
+        $stmt = $pdo->prepare(
+            'INSERT INTO compensation_audit_log
+                (admin_user_id, target_user_id, action_type, entity_type, entity_id, target_key, before_json, after_json, reason)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)'
+        );
+        $stmt->execute([
+            $adminUserId,
+            $targetUserId,
+            $actionType,
+            $entityType,
+            $entityId,
+            $targetKey,
+            $beforeJson,
+            $afterJson,
+            mb_substr($reasonClean, 0, 255),
+        ]);
+    }
     return (int) $pdo->lastInsertId();
 }
 

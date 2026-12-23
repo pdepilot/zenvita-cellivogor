@@ -3,9 +3,10 @@
  * CLI-only Automated Friday Withdrawal Qualification Runner.
  *
  * Hostinger Cron Example (every Friday at 08:00 Africa/Lagos / 07:00 UTC):
- *   0 7 * * 5 /usr/bin/php /home/<user>/public_html/scripts/run_friday_withdrawals.php >> /home/<user>/public_html/storage/logs/friday_cron.log 2>&1
+ *   0 7 * * 5 /usr/bin/php /home/<user>/public_html/scripts/run_friday_withdrawals.php --cron >> /home/<user>/public_html/storage/logs/friday_cron.log 2>&1
  *
  * Options:
+ *   --cron               Mark execution as scheduled cron job (actor_type='cron')
  *   --dry-run            Preview eligible/ineligible members without writing to DB
  *   --date=YYYY-MM-DD    Override batch date (defaults to today in Africa/Lagos)
  *   --force-non-friday   Allow running on a non-Friday date
@@ -21,6 +22,7 @@ $tz = new DateTimeZone('Africa/Lagos');
 $now = new DateTimeImmutable('now', $tz);
 $dryRun = in_array('--dry-run', $argv ?? [], true);
 $forceNonFriday = in_array('--force-non-friday', $argv ?? [], true);
+$actorType = in_array('--cron', $argv ?? [], true) ? 'cron' : 'system';
 $batchDate = $now->format('Y-m-d');
 
 foreach ($argv ?? [] as $arg) {
@@ -63,9 +65,9 @@ try {
         exit(0);
     }
 
-    $writeLog("START: batchDate={$batchDate}, dryRun=" . ($dryRun ? 'true' : 'false'));
+    $writeLog("START: batchDate={$batchDate}, actorType={$actorType}, dryRun=" . ($dryRun ? 'true' : 'false'));
     $pdo = db();
-    $result = run_friday_withdrawal_batch($pdo, $batchDate, $dryRun, null);
+    $result = run_friday_withdrawal_batch($pdo, $batchDate, $dryRun, null, $actorType);
     $writeLog(sprintf(
         'COMPLETE: batchDate=%s dryRun=%s candidates=%d processed=%d insufficient=%d alreadyProcessed=%d failed=%d totalGross=%.2f totalFee=%.2f totalNet=%.2f',
         $batchDate,
