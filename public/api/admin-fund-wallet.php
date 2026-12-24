@@ -75,7 +75,10 @@ if ($action === 'fund_payment') {
             ->execute([$amount, $userId]);
 
         $reference = 'TX-' . date('ymd') . '-' . strtoupper(substr(bin2hex(random_bytes(2)), 0, 4));
-        $note = 'Admin funded wallet from Paystack payment ' . $payment['reference'];
+        $methodLabel = strtolower(trim((string) ($payment['payment_method'] ?? 'flutterwave'))) === 'paystack'
+            ? 'Paystack'
+            : 'Flutterwave';
+        $note = 'Admin funded wallet from ' . $methodLabel . ' payment ' . $payment['reference'];
         $pdo->prepare(
             'INSERT INTO transactions (user_id, reference, tx_type, description, amount, status, tx_date)
              VALUES (?, ?, \'Deposit\', ?, ?, \'Approved\', CURDATE())'

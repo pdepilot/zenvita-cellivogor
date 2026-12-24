@@ -10,7 +10,7 @@ $packages = $pdo->query(
 )->fetchAll();
 
 $paidFlag = isset($_GET['paid']) && (string) $_GET['paid'] === '1';
-// When returning from Paystack, `ref` is the payment reference; sponsor is `sponsor`.
+// When returning from Flutterwave, `ref` is the payment reference; sponsor is `sponsor`.
 $paidRef = $paidFlag ? htmlspecialchars(trim((string) ($_GET['ref'] ?? '')), ENT_QUOTES, 'UTF-8') : '';
 $sponsorRaw = $paidFlag
     ? trim((string) ($_GET['sponsor'] ?? ''))
@@ -95,7 +95,7 @@ $payError = htmlspecialchars(trim((string) ($_GET['error'] ?? '')), ENT_QUOTES, 
             <input class="form-control" id="payEmail" name="email" type="email" required>
           </div>
           <div class="register-full d-grid gap-2">
-            <button class="login-submit" type="submit" id="paystackBtn">Pay with Flutterwave</button>
+            <button class="login-submit" type="submit" id="flutterwaveBtn">Pay with Flutterwave</button>
             <a class="btn btn-outline-success" href="payment-receipt">I paid the admin · Upload receipt</a>
           </div>
         </form>
@@ -377,7 +377,7 @@ $payError = htmlspecialchars(trim((string) ($_GET['error'] ?? '')), ENT_QUOTES, 
             if (Z) Z.showToast("Enter sponsor, email, and package before paying.", "error");
             return;
           }
-          var btn = document.getElementById("paystackBtn");
+          var btn = document.getElementById("flutterwaveBtn");
           if (btn) btn.disabled = true;
           fetch("api/flutterwave-init.php", {
             method: "POST",

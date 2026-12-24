@@ -1537,7 +1537,7 @@
         var member = row.memberCode
           ? Z.escapeHtml(row.memberCode) + (row.memberName ? " · " + Z.escapeHtml(row.memberName) : "")
           : Z.escapeHtml(row.email);
-        var method = Z.escapeHtml(row.method || "paystack");
+        var method = Z.escapeHtml(row.method || "flutterwave");
         var receipt = row.proofUrl
           ? '<a href="' + Z.escapeHtml(row.proofUrl) + '" target="_blank" rel="noopener">View</a>'
           : (row.hasProof ? "Receipt on file" : "—");

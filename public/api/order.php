@@ -32,10 +32,10 @@ if ($fulfillment === 'home_delivery' && ($deliveryAddress === '' || $deliveryCit
     json_out(['ok' => false, 'error' => 'Enter the delivery address and city.'], 422);
 }
 if (!filter_var($email, FILTER_VALIDATE_EMAIL)) {
-    json_out(['ok' => false, 'error' => 'Enter a valid email for Paystack payment.'], 422);
+    json_out(['ok' => false, 'error' => 'Enter a valid email for Flutterwave payment.'], 422);
 }
-if (paystack_secret_key() === '' || paystack_public_key() === '') {
-    json_out(['ok' => false, 'error' => 'Paystack keys are not configured. Ask an admin to add them in Settings → Payment.'], 503);
+if (flutterwave_secret_key() === '' || flutterwave_public_key() === '') {
+    json_out(['ok' => false, 'error' => 'Flutterwave keys are not configured. Ask an admin to add them in Settings -> Payment.'], 503);
 }
 
 $product = $pdo->prepare(

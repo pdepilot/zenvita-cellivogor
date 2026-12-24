@@ -73,6 +73,34 @@ $assert(flutterwave_secret_hash() === 'test-secret-hash', 'flutterwave_secret_ha
 $assert(flutterwave_base_url() === 'https://api.flutterwave.com/v3', 'flutterwave_base_url() reads FLW_BASE_URL');
 $assert(flutterwave_currency() === 'NGN', 'flutterwave_currency() reads FLW_CURRENCY');
 
+// Config-file fallback when env vars are unset
+putenv('FLW_PUBLIC_KEY=');
+putenv('FLW_SECRET_KEY=');
+putenv('FLW_SECRET_HASH=');
+unset($_ENV['FLW_PUBLIC_KEY'], $_ENV['FLW_SECRET_KEY'], $_ENV['FLW_SECRET_HASH']);
+$prevCfg = $GLOBALS['config'];
+$GLOBALS['config'] = array_merge($prevCfg, [
+    'flw_public_key' => 'CFG_PUB_PLACEHOLDER',
+    'flw_secret_key' => 'CFG_SEC_PLACEHOLDER',
+    'flw_secret_hash' => 'CFG_HASH_PLACEHOLDER',
+    'flw_base_url' => 'https://api.flutterwave.com/v3',
+    'flw_currency' => 'NGN',
+]);
+$allLoaded = (flutterwave_public_key() !== '' && flutterwave_secret_key() !== '' && flutterwave_secret_hash() !== '');
+$assert($allLoaded, 'All three Flutterwave credentials load via config-file fallback without printing values');
+$GLOBALS['config'] = $prevCfg;
+
+// Admin Portal settings fallback + empty-secret preservation check
+$adminSettingsSrc = file_get_contents($base . '/public/api/admin-settings.php');
+$adminApiSrc = file_get_contents($base . '/public/api/admin.php');
+$assert(
+    str_contains($adminSettingsSrc, "if (\$secretIncoming !== '')")
+    && str_contains($adminSettingsSrc, "if (\$hashIncoming !== '')")
+    && !str_contains($adminApiSrc, 'flwSecretKey')
+    && str_contains($adminApiSrc, 'flwSecretSet'),
+    'Admin settings preserves empty secrets and never exposes secret keys in admin.php response'
+);
+
 $assert(!file_exists($base . '/public/api/paystack-init.php'), 'Obsolete paystack-init.php removed');
 $assert(!file_exists($base . '/public/api/paystack-callback.php'), 'Obsolete paystack-callback.php removed');
 $assert(!file_exists($base . '/public/api/paystack-status.php'), 'Obsolete paystack-status.php removed');

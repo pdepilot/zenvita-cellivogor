@@ -79,7 +79,7 @@ if (!in_array($sideParam, ['left', 'right'], true)) {
         </div>
         <div class="register-full d-grid gap-2">
           <button class="login-submit" type="submit" id="receiptSubmitBtn">Submit for admin approval</button>
-          <a class="btn btn-outline-success" href="register">Back to registration / Paystack</a>
+          <a class="btn btn-outline-success" href="register">Back to registration / Flutterwave</a>
         </div>
       </div>
       <div id="receiptResult" class="alert alert-info small mt-3" hidden></div>

@@ -1376,6 +1376,7 @@ function payment_audit_log(string $eventType, array $context = []): void
         $eventType = preg_replace('/[^a-z0-9._-]+/i', '_', strtolower(trim($eventType))) ?: 'event';
         $blocked = [
             'password', 'password_hash', 'secret', 'paystack_secret', 'paystack_secret_key',
+        'flw_secret', 'flw_secret_key', 'flw_secret_hash', 'verif-hash',
             'authorization', 'authorization_url', 'card', 'cvv', 'pin', 'account_number',
             'tmp_name', 'proof_path', 'absolute_path', 'exception', 'trace', 'token',
         ];
@@ -1473,12 +1474,12 @@ function flutterwave_secret_hash(): string
 
 function flutterwave_base_url(): string
 {
-    return rtrim(flutterwave_env_or_setting('FLW_BASE_URL', '', '', 'https://api.flutterwave.com/v3'), '/');
+    return rtrim(flutterwave_env_or_setting('FLW_BASE_URL', '', 'flw_base_url', 'https://api.flutterwave.com/v3'), '/');
 }
 
 function flutterwave_currency(): string
 {
-    return strtoupper(flutterwave_env_or_setting('FLW_CURRENCY', 'currency', '', 'NGN')) ?: 'NGN';
+    return strtoupper(flutterwave_env_or_setting('FLW_CURRENCY', 'currency', 'flw_currency', 'NGN')) ?: 'NGN';
 }
 
 function flutterwave_request(string $method, string $path, ?array $payload = null): array
