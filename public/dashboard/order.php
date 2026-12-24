@@ -54,7 +54,7 @@ require_page_user('member', '../login');
         <div class="dropdown"><button class="profile-chip" type="button" data-bs-toggle="dropdown" aria-expanded="false"><span class="avatar" data-user-avatar>AO</span><span class="profile-meta"><strong data-user-name>Member</strong><small data-user-package>Member</small></span></button><ul class="dropdown-menu dropdown-menu-end"><li><a class="dropdown-item" href="profile">Profile</a></li><li><a class="dropdown-item" href="../login" data-logout>Logout</a></li></ul></div>
       </header>
       <main class="app-content" id="main">
-        <div class="page-head"><div><h1>Order and pay for products</h1><p>Choose a product, pick a store, and pay with Paystack. The store is notified after payment succeeds.</p></div></div>
+        <div class="page-head"><div><h1>Order and pay for products</h1><p>Choose a product, pick a store, and pay with Flutterwave. The store is notified after payment succeeds.</p></div></div>
         <div class="alert alert-success" id="orderPaySuccess" hidden role="status"></div>
         <div class="alert alert-danger" id="orderPayFailed" hidden role="alert"></div>
         <section class="row g-3">
@@ -96,7 +96,7 @@ require_page_user('member', '../login');
               </fieldset>
               <div class="mb-3"><label class="form-label" for="orderFullName">Full name</label><input class="form-control" id="orderFullName" name="fullName" required><p class="field-error" id="orderFullName-error"></p></div>
               <div class="mb-3"><label class="form-label" for="orderPhone">Phone</label><input class="form-control" id="orderPhone" name="phone" type="tel" required><p class="field-error" id="orderPhone-error"></p></div>
-              <div class="mb-3"><label class="form-label" for="orderEmail">Email (for Paystack)</label><input class="form-control" id="orderEmail" name="email" type="email" required><p class="field-error" id="orderEmail-error"></p></div>
+              <div class="mb-3"><label class="form-label" for="orderEmail">Email (for Flutterwave)</label><input class="form-control" id="orderEmail" name="email" type="email" required><p class="field-error" id="orderEmail-error"></p></div>
               <div id="homeDeliveryFields">
                 <div class="mb-3"><label class="form-label" for="orderAddress">Delivery address</label><input class="form-control" id="orderAddress" name="deliveryAddress"><p class="field-error" id="orderAddress-error"></p></div>
                 <div class="mb-3"><label class="form-label" for="orderCity">City</label><input class="form-control" id="orderCity" name="deliveryCity"><p class="field-error" id="orderCity-error"></p></div>
@@ -106,8 +106,8 @@ require_page_user('member', '../login');
                 <div class="mb-3"><label class="form-label" for="orderPickup">Preferred pickup time</label><input class="form-control" id="orderPickup" name="preferredPickupAt" placeholder="e.g. Tomorrow 2pm"></div>
                 <div class="mb-3"><label class="form-label" for="orderPickupNotes">Pickup notes</label><textarea class="form-control" id="orderPickupNotes" name="deliveryNotesPickup" rows="2"></textarea></div>
               </div>
-              <button class="btn btn-brand w-100" type="submit" id="orderSubmitBtn">Pay with Paystack</button>
-              <p class="text-muted small mt-2 mb-0">You will be redirected to Paystack to complete payment for this order.</p>
+              <button class="btn btn-brand w-100" type="submit" id="orderSubmitBtn">Pay with Flutterwave</button>
+              <p class="text-muted small mt-2 mb-0">You will be redirected to Flutterwave to complete payment for this order.</p>
             </form>
           </div>
           <div class="col-lg-6">

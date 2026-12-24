@@ -4,9 +4,9 @@ require __DIR__ . '/bootstrap.php';
 ensure_registration_payments_table();
 start_session();
 
-$reference = trim((string) ($_GET['reference'] ?? $_GET['ref'] ?? ''));
+$reference = trim((string) ($_GET['reference'] ?? $_GET['ref'] ?? $_GET['tx_ref'] ?? ''));
 if ($reference === '') {
-    payment_audit_log('paystack.status.failed', [
+    payment_audit_log('flutterwave.status.failed', [
         'outcome' => 'missing_reference',
         'purpose' => 'registration',
     ]);
@@ -21,7 +21,7 @@ try {
     $payment = $stmt->fetch();
     if (!$payment) {
         $pdo->rollBack();
-        payment_audit_log('paystack.status.failed', [
+        payment_audit_log('flutterwave.status.failed', [
             'outcome' => 'payment_missing',
             'reference' => $reference,
             'purpose' => 'registration',
@@ -29,37 +29,36 @@ try {
         json_out(['ok' => false, 'error' => 'Payment not found.'], 404);
     }
 
-    if (in_array($payment['status'], ['paid', 'registered', 'funded'], true)
-        && !($payment['status'] === 'pending')) {
-        // Already past pending — treat as duplicate status poll when paid+.
-        if ($payment['status'] === 'paid') {
-            payment_audit_log('paystack.status.duplicate', [
-                'outcome' => 'already_paid',
-                'reference' => $reference,
-                'related_id' => (int) ($payment['id'] ?? 0),
-                'purpose' => 'registration',
-            ]);
-        }
-    }
-
-    if ($payment['status'] === 'pending' && ($payment['payment_method'] ?? 'paystack') === 'paystack') {
-        $verified = verify_paystack_reference($reference, [
+    if ($payment['status'] === 'paid') {
+        payment_audit_log('flutterwave.status.duplicate', [
+            'outcome' => 'already_paid',
             'reference' => $reference,
-            'amount_kobo' => naira_to_kobo($payment['amount']),
-            'currency' => 'NGN',
+            'related_id' => (int) ($payment['id'] ?? 0),
             'purpose' => 'registration',
         ]);
+    }
+
+    $method = strtolower(trim((string) ($payment['payment_method'] ?? 'flutterwave')));
+    if ($payment['status'] === 'pending' && in_array($method, ['flutterwave', 'paystack'], true)) {
+        $verified = verify_flutterwave_transaction($reference, null, [
+            'reference' => $reference,
+            'amount_kobo' => naira_to_kobo($payment['amount']),
+            'currency' => flutterwave_currency(),
+            'purpose' => 'registration',
+            'email' => (string) ($payment['email'] ?? ''),
+        ]);
         if (!empty($verified['ok'])) {
+            $gatewayRef = (string) ($verified['flw_ref'] ?? $reference);
             $upd = $pdo->prepare(
                 "UPDATE registration_payments
                  SET status = 'paid', paystack_reference = ?, updated_at = NOW()
                  WHERE reference = ? AND status = 'pending'"
             );
-            $upd->execute([(string) ($verified['reference'] ?? $reference), $reference]);
+            $upd->execute([$gatewayRef, $reference]);
             if ($upd->rowCount() === 1) {
                 $payment['status'] = 'paid';
-                $payment['paystack_reference'] = (string) ($verified['reference'] ?? $reference);
-                payment_audit_log('paystack.status.paid', [
+                $payment['paystack_reference'] = $gatewayRef;
+                payment_audit_log('flutterwave.status.paid', [
                     'outcome' => 'paid',
                     'reference' => $reference,
                     'related_id' => (int) ($payment['id'] ?? 0),
@@ -68,7 +67,7 @@ try {
             } else {
                 $stmt->execute([$reference]);
                 $payment = $stmt->fetch() ?: $payment;
-                payment_audit_log('paystack.status.duplicate', [
+                payment_audit_log('flutterwave.status.duplicate', [
                     'outcome' => 'update_race',
                     'reference' => $reference,
                     'related_id' => (int) ($payment['id'] ?? 0),
@@ -76,8 +75,8 @@ try {
                 ]);
             }
         } else {
-            payment_audit_log('paystack.status.failed', [
-                'outcome' => 'verify_rejected',
+            payment_audit_log('flutterwave.status.failed', [
+                'outcome' => !empty($verified['pending']) ? 'pending' : 'verify_rejected',
                 'reference' => $reference,
                 'related_id' => (int) ($payment['id'] ?? 0),
                 'purpose' => 'registration',

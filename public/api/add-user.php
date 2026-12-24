@@ -56,7 +56,7 @@ if ($requiresPayment) {
         ]);
         json_out([
             'ok' => false,
-            'error' => 'Complete package payment with Paystack or get an admin-approved receipt before registering.',
+            'error' => 'Complete package payment with Flutterwave or get an admin-approved receipt before registering.',
         ], 422);
     }
 }
@@ -147,9 +147,9 @@ try {
         'PLACEMENT_INACTIVE' => ['That Placement ID belongs to an inactive or suspended member.', 422],
         'PLACEMENT_SELF_INVALID' => ['A member cannot be placed under themselves.', 422],
         'PAYMENT_PLACEMENT_MISMATCH' => ['Placement ID does not match the payment record.', 422],
-        'PAYMENT_REQUIRED' => ['Complete package payment with Paystack or get an admin-approved receipt before registering.', 422],
+        'PAYMENT_REQUIRED' => ['Complete package payment with Flutterwave or get an admin-approved receipt before registering.', 422],
         'PAYMENT_MISSING' => ['Payment record not found.', 422],
-        'PAYMENT_NOT_PAID' => ['Payment is not approved yet. Finish Paystack checkout or wait for admin receipt approval.', 422],
+        'PAYMENT_NOT_PAID' => ['Payment is not approved yet. Finish Flutterwave checkout or wait for admin receipt approval.', 422],
         'PAYMENT_EMAIL_MISMATCH' => ['Register with the same email used for payment.', 422],
         'PAYMENT_PACKAGE_MISMATCH' => ['Register with the same package you paid for.', 422],
         'PAYMENT_PACKAGE_INCOMPLETE' => ['Payment package details are incomplete. Contact support or pay again.', 422],

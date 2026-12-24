@@ -27,8 +27,8 @@ if ($packageName === '') {
 if ($sponsorHint === '') {
     json_out(['ok' => false, 'error' => 'Enter your sponsor referral code or username.'], 422);
 }
-if (paystack_secret_key() === '' || paystack_public_key() === '') {
-    json_out(['ok' => false, 'error' => 'Paystack keys are not configured. Ask an admin to add them in Settings → Payment.'], 503);
+if (flutterwave_secret_key() === '' || flutterwave_public_key() === '') {
+    json_out(['ok' => false, 'error' => 'Flutterwave keys are not configured. Ask an admin to configure them in Settings -> Payment.'], 503);
 }
 
 $pdo = db();
@@ -66,16 +66,17 @@ if (!$packageRow) {
 $amount = round((float) $packageRow['price'], 2);
 $amountKobo = naira_to_kobo($amount);
 if ($amountKobo < 10000) {
-    json_out(['ok' => false, 'error' => 'Package amount is too low for Paystack.'], 422);
+    json_out(['ok' => false, 'error' => 'Package amount is too low for Flutterwave.'], 422);
 }
 
 $reference = 'ZGV-REG-' . date('ymdHis') . '-' . strtoupper(bin2hex(random_bytes(6)));
-$callback = app_root_url() . '/api/paystack-callback';
+$callback = app_root_url() . '/api/flutterwave-callback';
+$currency = flutterwave_currency();
 
 $pdo->prepare(
     'INSERT INTO registration_payments
         (reference, email, amount, package_id, package_name, sponsor_code, placement_code, placement_side, payment_method, status)
-     VALUES (?, ?, ?, ?, ?, ?, ?, ?, \'paystack\', \'pending\')'
+     VALUES (?, ?, ?, ?, ?, ?, ?, ?, \'flutterwave\', \'pending\')'
 )->execute([
     $reference,
     $email,
@@ -92,13 +93,20 @@ $_SESSION['reg_sponsor'] = $sponsorHint;
 $_SESSION['reg_placement'] = $resolvedPlacement;
 $_SESSION['reg_side'] = $sideHint;
 
-$init = paystack_request('POST', '/transaction/initialize', [
-    'email' => $email,
-    'amount' => $amountKobo,
-    'currency' => 'NGN',
-    'reference' => $reference,
-    'callback_url' => $callback,
-    'metadata' => [
+$init = flutterwave_request('POST', '/payments', [
+    'tx_ref' => $reference,
+    'amount' => $amount,
+    'currency' => $currency,
+    'redirect_url' => $callback,
+    'customer' => [
+        'email' => $email,
+        'name' => $email,
+    ],
+    'customizations' => [
+        'title' => 'Cellvigor Biorevive LTD',
+        'description' => $packageRow['name'] . ' Package Registration',
+    ],
+    'meta' => [
         'package' => $packageRow['name'],
         'package_id' => (int) $packageRow['id'],
         'purpose' => 'registration',
@@ -107,13 +115,12 @@ $init = paystack_request('POST', '/transaction/initialize', [
     ],
 ]);
 
-if (empty($init['ok']) || empty($init['data']['authorization_url'])) {
-    // Remove the unfinished pending row so failed init does not look like a live attempt.
+if (empty($init['ok']) || empty($init['data']['link'])) {
     $pdo->prepare(
         "DELETE FROM registration_payments
          WHERE id = ? AND status = 'pending' AND (paystack_reference IS NULL OR paystack_reference = '')"
     )->execute([$paymentId]);
-    payment_audit_log('paystack.init.failed', [
+    payment_audit_log('flutterwave.init.failed', [
         'outcome' => 'init_failed',
         'reference' => $reference,
         'related_id' => $paymentId,
@@ -121,11 +128,11 @@ if (empty($init['ok']) || empty($init['data']['authorization_url'])) {
     ]);
     json_out([
         'ok' => false,
-        'error' => (string) ($init['message'] ?? $init['error'] ?? 'Could not start Paystack payment.'),
+        'error' => (string) ($init['message'] ?? $init['error'] ?? 'Could not start Flutterwave payment.'),
     ], 502);
 }
 
-payment_audit_log('paystack.init', [
+payment_audit_log('flutterwave.init', [
     'outcome' => 'initialized',
     'reference' => $reference,
     'related_id' => $paymentId,
@@ -135,9 +142,9 @@ payment_audit_log('paystack.init', [
 
 json_out([
     'ok' => true,
-    'authorizationUrl' => $init['data']['authorization_url'],
+    'authorizationUrl' => $init['data']['link'],
     'reference' => $reference,
-    'publicKey' => paystack_public_key(),
+    'publicKey' => flutterwave_public_key(),
     'amount' => $amount,
     'package' => $packageRow['name'],
 ]);

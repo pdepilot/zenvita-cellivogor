@@ -264,51 +264,52 @@ $publicImpersonate = registration_payment_bypass_role(null);
 t_assert('Registration: admin bypass role', $adminBypass === 'admin');
 t_assert('Registration: public cannot impersonate member bypass', $publicImpersonate === null);
 
-// ---------- Paystack payload validation ----------
+// ---------- Flutterwave payload validation ----------
 $basePayload = [
-    'status' => 'success',
-    'reference' => 'ZGV-REG-TEST',
+    'status' => 'successful',
+    'tx_ref' => 'ZGV-REG-TEST',
+    'flw_ref' => 'FLW-MOCK-123',
     'currency' => 'NGN',
-    'amount' => 15000000,
-    'metadata' => ['purpose' => 'registration'],
+    'amount' => 150000,
+    'meta' => ['purpose' => 'registration'],
 ];
 t_assert(
-    'Paystack: invalid reference',
-    validate_paystack_success_payload($basePayload, 'OTHER-REF', ['amount_kobo' => 15000000])['ok'] === false
+    'Flutterwave: invalid reference',
+    validate_flutterwave_success_payload($basePayload, 'OTHER-REF', ['amount_kobo' => 15000000])['ok'] === false
 );
 t_assert(
-    'Paystack: wrong currency',
-    validate_paystack_success_payload(array_merge($basePayload, ['currency' => 'USD']), 'ZGV-REG-TEST', [
+    'Flutterwave: wrong currency',
+    validate_flutterwave_success_payload(array_merge($basePayload, ['currency' => 'USD']), 'ZGV-REG-TEST', [
         'amount_kobo' => 15000000,
         'currency' => 'NGN',
     ])['ok'] === false
 );
 t_assert(
-    'Paystack: underpayment',
-    validate_paystack_success_payload(array_merge($basePayload, ['amount' => 100]), 'ZGV-REG-TEST', [
+    'Flutterwave: underpayment',
+    validate_flutterwave_success_payload(array_merge($basePayload, ['amount' => 100]), 'ZGV-REG-TEST', [
         'amount_kobo' => 15000000,
     ])['ok'] === false
 );
 t_assert(
-    'Paystack: overpayment',
-    validate_paystack_success_payload(array_merge($basePayload, ['amount' => 16000000]), 'ZGV-REG-TEST', [
+    'Flutterwave: overpayment',
+    validate_flutterwave_success_payload(array_merge($basePayload, ['amount' => 160000]), 'ZGV-REG-TEST', [
         'amount_kobo' => 15000000,
     ])['ok'] === false
 );
-$dupCheck = validate_paystack_success_payload($basePayload, 'ZGV-REG-TEST', ['amount_kobo' => 15000000, 'purpose' => 'registration']);
-t_assert('Paystack: valid success payload', ($dupCheck['ok'] ?? false) === true);
+$dupCheck = validate_flutterwave_success_payload($basePayload, 'ZGV-REG-TEST', ['amount_kobo' => 15000000, 'purpose' => 'registration']);
+t_assert('Flutterwave: valid success payload', ($dupCheck['ok'] ?? false) === true);
 t_assert(
-    'Paystack: missing purpose metadata compatibility',
-    validate_paystack_success_payload(
-        ['status' => 'success', 'reference' => 'ZGV-REG-TEST', 'currency' => 'NGN', 'amount' => 15000000, 'metadata' => []],
+    'Flutterwave: missing purpose metadata compatibility',
+    validate_flutterwave_success_payload(
+        ['status' => 'successful', 'tx_ref' => 'ZGV-REG-TEST', 'currency' => 'NGN', 'amount' => 150000, 'meta' => []],
         'ZGV-REG-TEST',
         ['amount_kobo' => 15000000, 'purpose' => 'registration']
     )['ok'] === true
 );
 t_assert(
-    'Paystack: wrong purpose rejected when present',
-    validate_paystack_success_payload(
-        array_merge($basePayload, ['metadata' => ['purpose' => 'product_order']]),
+    'Flutterwave: wrong purpose rejected when present',
+    validate_flutterwave_success_payload(
+        array_merge($basePayload, ['meta' => ['purpose' => 'product_order']]),
         'ZGV-REG-TEST',
         ['amount_kobo' => 15000000, 'purpose' => 'registration']
     )['ok'] === false
@@ -351,8 +352,8 @@ $ownerCheck = $pdo->prepare('SELECT id FROM orders WHERE reference = ? AND membe
 $ownerCheck->execute(['ORD-2', 99]);
 t_assert('Product orders: incorrect order ownership', $ownerCheck->fetch() === false);
 
-$amountCheck = validate_paystack_success_payload(
-    ['status' => 'success', 'reference' => 'ZGV-ORD-AMT', 'currency' => 'NGN', 'amount' => 500000, 'metadata' => ['purpose' => 'product_order']],
+$amountCheck = validate_flutterwave_success_payload(
+    ['status' => 'successful', 'tx_ref' => 'ZGV-ORD-AMT', 'currency' => 'NGN', 'amount' => 5000, 'meta' => ['purpose' => 'product_order']],
     'ZGV-ORD-AMT',
     ['amount_kobo' => naira_to_kobo(10000), 'purpose' => 'product_order']
 );

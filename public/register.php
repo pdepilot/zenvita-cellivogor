@@ -95,7 +95,7 @@ $payError = htmlspecialchars(trim((string) ($_GET['error'] ?? '')), ENT_QUOTES, 
             <input class="form-control" id="payEmail" name="email" type="email" required>
           </div>
           <div class="register-full d-grid gap-2">
-            <button class="login-submit" type="submit" id="paystackBtn">Pay with Paystack</button>
+            <button class="login-submit" type="submit" id="paystackBtn">Pay with Flutterwave</button>
             <a class="btn btn-outline-success" href="payment-receipt">I paid the admin · Upload receipt</a>
           </div>
         </form>
@@ -311,7 +311,7 @@ $payError = htmlspecialchars(trim((string) ($_GET['error'] ?? '')), ENT_QUOTES, 
         }
 
         function checkStatus(reference) {
-          return fetch("api/paystack-status.php?reference=" + encodeURIComponent(reference), { credentials: "same-origin" })
+          return fetch("api/flutterwave-status.php?reference=" + encodeURIComponent(reference), { credentials: "same-origin" })
             .then(function (res) { return res.json(); })
             .then(function (data) {
               if (data && data.ok && data.paid) {
@@ -379,7 +379,7 @@ $payError = htmlspecialchars(trim((string) ($_GET['error'] ?? '')), ENT_QUOTES, 
           }
           var btn = document.getElementById("paystackBtn");
           if (btn) btn.disabled = true;
-          fetch("api/paystack-init.php", {
+          fetch("api/flutterwave-init.php", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             credentials: "same-origin",
@@ -389,14 +389,14 @@ $payError = htmlspecialchars(trim((string) ($_GET['error'] ?? '')), ENT_QUOTES, 
           .then(function (data) {
             if (btn) btn.disabled = false;
             if (!data || !data.ok || !data.authorizationUrl) {
-              if (Z) Z.showToast((data && data.error) || "Could not start Paystack payment.", "error");
+              if (Z) Z.showToast((data && data.error) || "Could not start Flutterwave payment.", "error");
               return;
             }
             window.location.href = data.authorizationUrl;
           })
           .catch(function () {
             if (btn) btn.disabled = false;
-            if (Z) Z.showToast("Could not reach Paystack.", "error");
+            if (Z) Z.showToast("Could not reach Flutterwave.", "error");
           });
         });
 

@@ -4,11 +4,13 @@ require __DIR__ . '/bootstrap.php';
 ensure_registration_payments_table();
 start_session();
 
-$reference = trim((string) ($_GET['reference'] ?? $_GET['trxref'] ?? ''));
+$reference = trim((string) ($_GET['tx_ref'] ?? $_GET['reference'] ?? $_GET['trxref'] ?? ''));
+$transactionId = trim((string) ($_GET['transaction_id'] ?? ''));
+$redirectStatus = strtolower(trim((string) ($_GET['status'] ?? '')));
 $registerUrl = app_root_url() . '/register';
 
 if ($reference === '') {
-    payment_audit_log('paystack.verify.failed', [
+    payment_audit_log('flutterwave.verify.failed', [
         'outcome' => 'missing_reference',
         'purpose' => 'registration',
     ]);
@@ -25,7 +27,7 @@ try {
 
     if (!$payment) {
         $pdo->rollBack();
-        payment_audit_log('paystack.verify.failed', [
+        payment_audit_log('flutterwave.verify.failed', [
             'outcome' => 'payment_missing',
             'reference' => $reference,
             'purpose' => 'registration',
@@ -45,7 +47,7 @@ try {
 
     if (in_array($payment['status'], ['paid', 'registered', 'funded'], true)) {
         $pdo->commit();
-        payment_audit_log('paystack.callback.duplicate', [
+        payment_audit_log('flutterwave.callback.duplicate', [
             'outcome' => 'already_' . (string) $payment['status'],
             'reference' => $reference,
             'related_id' => (int) ($payment['id'] ?? 0),
@@ -71,7 +73,7 @@ try {
 
     if (($payment['status'] ?? '') !== 'pending') {
         $pdo->rollBack();
-        payment_audit_log('paystack.verify.failed', [
+        payment_audit_log('flutterwave.verify.failed', [
             'outcome' => 'invalid_status',
             'reference' => $reference,
             'related_id' => (int) ($payment['id'] ?? 0),
@@ -82,16 +84,29 @@ try {
         exit;
     }
 
-    $verified = verify_paystack_reference($reference, [
+    if ($redirectStatus === 'cancelled' || $redirectStatus === 'canceled') {
+        $pdo->rollBack();
+        payment_audit_log('flutterwave.verify.cancelled', [
+            'outcome' => 'cancelled',
+            'reference' => $reference,
+            'related_id' => (int) ($payment['id'] ?? 0),
+            'purpose' => 'registration',
+        ]);
+        header('Location: ' . $registerUrl . '?pay=failed&error=' . rawurlencode('Payment was cancelled.'));
+        exit;
+    }
+
+    $verified = verify_flutterwave_transaction($reference, $transactionId, [
         'reference' => $reference,
         'amount_kobo' => naira_to_kobo($payment['amount']),
-        'currency' => 'NGN',
+        'currency' => flutterwave_currency(),
         'purpose' => 'registration',
+        'email' => (string) ($payment['email'] ?? ''),
     ]);
     if (empty($verified['ok'])) {
         $pdo->rollBack();
-        payment_audit_log('paystack.verify.failed', [
-            'outcome' => 'verify_rejected',
+        payment_audit_log('flutterwave.verify.failed', [
+            'outcome' => !empty($verified['pending']) ? 'pending' : 'verify_rejected',
             'reference' => $reference,
             'related_id' => (int) ($payment['id'] ?? 0),
             'purpose' => 'registration',
@@ -101,16 +116,16 @@ try {
         exit;
     }
 
-    $paystackRef = (string) ($verified['reference'] ?? $reference);
+    $gatewayRef = (string) ($verified['flw_ref'] ?? $reference);
     $upd = $pdo->prepare(
         "UPDATE registration_payments
          SET status = 'paid', paystack_reference = ?, updated_at = NOW()
          WHERE reference = ? AND status = 'pending'"
     );
-    $upd->execute([$paystackRef, $reference]);
+    $upd->execute([$gatewayRef, $reference]);
     if ($upd->rowCount() !== 1) {
         $pdo->rollBack();
-        payment_audit_log('paystack.callback.duplicate', [
+        payment_audit_log('flutterwave.callback.duplicate', [
             'outcome' => 'update_race',
             'reference' => $reference,
             'related_id' => (int) ($payment['id'] ?? 0),
@@ -120,7 +135,7 @@ try {
         exit;
     }
     $pdo->commit();
-    payment_audit_log('paystack.verify.success', [
+    payment_audit_log('flutterwave.verify.success', [
         'outcome' => 'paid',
         'reference' => $reference,
         'related_id' => (int) ($payment['id'] ?? 0),

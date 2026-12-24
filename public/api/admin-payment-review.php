@@ -37,7 +37,7 @@ try {
     $method = strtolower(trim((string) ($payment['payment_method'] ?? 'paystack')));
     if ($method !== 'transfer') {
         $pdo->rollBack();
-        json_out(['ok' => false, 'error' => 'Only bank-transfer receipt payments can be approved here. Paystack payments are verified automatically.'], 422);
+        json_out(['ok' => false, 'error' => 'Only bank-transfer receipt payments can be approved here. Online gateway payments are verified automatically.'], 422);
     }
 
     $proofPath = trim((string) ($payment['proof_path'] ?? ''));

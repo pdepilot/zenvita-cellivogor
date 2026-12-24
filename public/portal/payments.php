@@ -46,7 +46,7 @@ ensure_registration_payments_table();
     <div class="app-main">
       <header class="app-topbar">
         <button class="icon-btn menu-toggle" id="sidebarToggle" type="button" aria-expanded="false" aria-controls="appSidebar" aria-label="Open menu"><i class="bi bi-list"></i></button>
-        <div class="topbar-title"><strong>Payments</strong><small>Paystack registration deposits</small></div>
+        <div class="topbar-title"><strong>Payments</strong><small>Flutterwave &amp; transfer registration deposits</small></div>
         <div class="dropdown"><button class="icon-btn" type="button" data-bs-toggle="dropdown" aria-label="Notifications"><i class="bi bi-bell"></i><span class="notify-dot" id="notifyDot"></span></button><div class="dropdown-menu dropdown-menu-end notify-menu" id="notifyMenu"></div></div>
         <div class="dropdown"><button class="profile-chip" type="button" data-bs-toggle="dropdown" aria-expanded="false"><span class="avatar">AD</span><span class="profile-meta"><strong>Admin</strong><small>PORTAL</small></span></button><ul class="dropdown-menu dropdown-menu-end"><li><a class="dropdown-item" href="settings">Settings</a></li><li><a class="dropdown-item" href="login" data-logout>Logout</a></li></ul></div>
       </header>
@@ -54,7 +54,7 @@ ensure_registration_payments_table();
         <div class="page-head">
           <div>
             <h1>Payments</h1>
-            <p>Approve bank/cash receipts, review Paystack registrations, and fund member wallets.</p>
+            <p>Approve bank/cash receipts, review Flutterwave registrations, and fund member wallets.</p>
           </div>
         </div>
 

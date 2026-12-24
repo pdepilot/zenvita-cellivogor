@@ -1434,33 +1434,60 @@ function app_root_url(): string
     return rtrim($scheme . '://' . $host . $dir, '/');
 }
 
-function paystack_public_key(): string
+function flutterwave_env_or_setting(string $envKey, string $settingKey, string $configKey, string $default = ''): string
 {
     global $config;
-    $fromSettings = trim(setting('paystack_public_key', ''));
-    if ($fromSettings !== '') {
-        return $fromSettings;
+    $envVal = getenv($envKey);
+    if ($envVal !== false && trim((string) $envVal) !== '') {
+        return trim((string) $envVal);
     }
-    return trim((string) ($config['paystack_public_key'] ?? ''));
+    if (!empty($_ENV[$envKey]) && trim((string) $_ENV[$envKey]) !== '') {
+        return trim((string) $_ENV[$envKey]);
+    }
+    if ($settingKey !== '') {
+        $fromSettings = trim(setting($settingKey, ''));
+        if ($fromSettings !== '') {
+            return $fromSettings;
+        }
+    }
+    if ($configKey !== '' && !empty($config[$configKey])) {
+        return trim((string) $config[$configKey]);
+    }
+    return $default;
 }
 
-function paystack_secret_key(): string
+function flutterwave_public_key(): string
 {
-    global $config;
-    $fromSettings = trim(setting('paystack_secret_key', ''));
-    if ($fromSettings !== '') {
-        return $fromSettings;
-    }
-    return trim((string) ($config['paystack_secret_key'] ?? ''));
+    return flutterwave_env_or_setting('FLW_PUBLIC_KEY', 'flw_public_key', 'flw_public_key');
 }
 
-function paystack_request(string $method, string $path, ?array $payload = null): array
+function flutterwave_secret_key(): string
 {
-    $secret = paystack_secret_key();
+    return flutterwave_env_or_setting('FLW_SECRET_KEY', 'flw_secret_key', 'flw_secret_key');
+}
+
+function flutterwave_secret_hash(): string
+{
+    return flutterwave_env_or_setting('FLW_SECRET_HASH', 'flw_secret_hash', 'flw_secret_hash');
+}
+
+function flutterwave_base_url(): string
+{
+    return rtrim(flutterwave_env_or_setting('FLW_BASE_URL', '', '', 'https://api.flutterwave.com/v3'), '/');
+}
+
+function flutterwave_currency(): string
+{
+    return strtoupper(flutterwave_env_or_setting('FLW_CURRENCY', 'currency', '', 'NGN')) ?: 'NGN';
+}
+
+function flutterwave_request(string $method, string $path, ?array $payload = null): array
+{
+    $secret = flutterwave_secret_key();
     if ($secret === '') {
-        return ['ok' => false, 'error' => 'Paystack secret key is not configured.'];
+        return ['ok' => false, 'error' => 'Flutterwave secret key is not configured.'];
     }
-    $url = 'https://api.paystack.co' . $path;
+    $url = flutterwave_base_url() . $path;
     $ch = curl_init($url);
     $headers = [
         'Authorization: Bearer ' . $secret,
@@ -1482,75 +1509,91 @@ function paystack_request(string $method, string $path, ?array $payload = null):
     $code = (int) curl_getinfo($ch, CURLINFO_HTTP_CODE);
     curl_close($ch);
     if ($errno) {
-        return ['ok' => false, 'error' => 'Could not reach Paystack: ' . $err];
+        return ['ok' => false, 'error' => 'Could not reach Flutterwave: ' . $err];
     }
     $data = json_decode((string) $raw, true);
     if (!is_array($data)) {
-        return ['ok' => false, 'error' => 'Invalid Paystack response.', 'http' => $code];
+        return ['ok' => false, 'error' => 'Invalid Flutterwave response.', 'http' => $code];
     }
-    $data['ok'] = !empty($data['status']);
+    $data['ok'] = strtolower((string) ($data['status'] ?? '')) === 'success';
     $data['http'] = $code;
     return $data;
 }
 
 /**
- * Strict Paystack verification.
+ * Pure Flutterwave success-payload checks (no HTTP). Used by verify_flutterwave_transaction and tests.
  *
  * $expects keys:
  * - amount_kobo (int, required for money checks)
- * - currency (default NGN)
- * - purpose (optional; compared to metadata.purpose)
- * - reference (optional; must match verified reference exactly)
+ * - currency (default flutterwave_currency())
+ * - purpose (optional; compared to meta.purpose)
+ * - reference (optional; must match verified tx_ref exactly)
+ * - email (optional; compared case-insensitively to customer.email when present)
  */
-/**
- * Pure Paystack success-payload checks (no HTTP). Used by verify_paystack_reference and tests.
- */
-function validate_paystack_success_payload(array $data, string $expectedReference, array $expects = []): array
+function validate_flutterwave_success_payload(array $data, string $expectedTxRef, array $expects = []): array
 {
-    if (strtolower((string) ($data['status'] ?? '')) !== 'success') {
+    $txStatus = strtolower(trim((string) ($data['status'] ?? '')));
+    if ($txStatus !== 'successful') {
+        if (in_array($txStatus, ['pending', 'new'], true)) {
+            return ['ok' => false, 'pending' => true, 'error' => 'Payment is still pending confirmation.'];
+        }
+        if ($txStatus === 'cancelled' || $txStatus === 'canceled') {
+            return ['ok' => false, 'cancelled' => true, 'error' => 'Payment was cancelled.'];
+        }
         return ['ok' => false, 'error' => 'Payment was not successful.'];
     }
 
-    $verifiedRef = trim((string) ($data['reference'] ?? ''));
-    $expectedRef = trim((string) ($expects['reference'] ?? $expectedReference));
+    $verifiedRef = trim((string) ($data['tx_ref'] ?? ''));
+    $expectedRef = trim((string) ($expects['reference'] ?? $expectedTxRef));
     if ($verifiedRef === '' || !hash_equals($expectedRef, $verifiedRef)) {
-        return ['ok' => false, 'error' => 'Paystack reference does not match the expected payment reference.'];
+        return ['ok' => false, 'error' => 'Flutterwave reference does not match the expected payment reference.'];
     }
 
-    $currency = strtoupper(trim((string) ($expects['currency'] ?? 'NGN')));
+    $currency = strtoupper(trim((string) ($expects['currency'] ?? flutterwave_currency())));
     $verifiedCurrency = strtoupper(trim((string) ($data['currency'] ?? '')));
     if ($verifiedCurrency !== $currency) {
         return ['ok' => false, 'error' => 'Payment currency must be ' . $currency . '.'];
     }
 
-    // amount_kobo is mandatory ? exact integer kobo comparison only (no floats).
     if (!array_key_exists('amount_kobo', $expects)) {
         return ['ok' => false, 'error' => 'Expected payment amount was not provided for verification.'];
     }
     $expectedKobo = (int) $expects['amount_kobo'];
-    $verifiedKobo = (int) ($data['amount'] ?? -1);
+    $verifiedKobo = naira_to_kobo((float) ($data['amount'] ?? -1));
     if ($expectedKobo < 1 || $verifiedKobo !== $expectedKobo) {
         return ['ok' => false, 'error' => 'Paid amount does not match the expected amount.'];
     }
 
     $expectedPurpose = trim((string) ($expects['purpose'] ?? ''));
     if ($expectedPurpose !== '') {
-        $meta = $data['metadata'] ?? [];
+        $meta = $data['meta'] ?? [];
         if (!is_array($meta)) {
             $meta = [];
         }
         $purpose = trim((string) ($meta['purpose'] ?? ''));
-        // Limitation: missing purpose is tolerated when the internal row is already bound by reference.
-        // Wrong non-empty purpose is still rejected. Prefer requiring purpose after a future cutover.
         if ($purpose !== '' && !hash_equals($expectedPurpose, $purpose)) {
             return ['ok' => false, 'error' => 'Payment purpose does not match this transaction type.'];
         }
     }
 
+    $expectedEmail = trim((string) ($expects['email'] ?? ''));
+    if ($expectedEmail !== '') {
+        $cust = $data['customer'] ?? [];
+        $custEmail = is_array($cust) ? trim((string) ($cust['email'] ?? '')) : '';
+        if ($custEmail !== '' && strcasecmp($expectedEmail, $custEmail) !== 0) {
+            return ['ok' => false, 'error' => 'Payment customer email does not match this record.'];
+        }
+    }
+
+    $flwId = trim((string) ($data['id'] ?? ''));
+    $flwRef = trim((string) ($data['flw_ref'] ?? ''));
+
     return [
         'ok' => true,
         'data' => $data,
         'reference' => $verifiedRef,
+        'flw_id' => $flwId,
+        'flw_ref' => $flwRef !== '' ? $flwRef : ($flwId !== '' ? $flwId : $verifiedRef),
         'amount_kobo' => $verifiedKobo,
         'currency' => $verifiedCurrency,
     ];
@@ -2151,13 +2194,20 @@ function registration_pay_indirect(PDO $pdo, int $newUserId, string $newName, in
     }
 }
 
-function verify_paystack_reference(string $reference, array $expects = []): array
+function verify_flutterwave_transaction(string $txRef, ?string $transactionId = null, array $expects = []): array
 {
-    $reference = trim($reference);
-    if ($reference === '') {
+    $txRef = trim($txRef);
+    $transactionId = $transactionId !== null ? trim($transactionId) : '';
+    if ($txRef === '' && $transactionId === '') {
         return ['ok' => false, 'error' => 'Missing payment reference.'];
     }
-    $result = paystack_request('GET', '/transaction/verify/' . rawurlencode($reference));
+
+    if ($transactionId !== '' && ctype_digit($transactionId)) {
+        $result = flutterwave_request('GET', '/transactions/' . rawurlencode($transactionId) . '/verify');
+    } else {
+        $result = flutterwave_request('GET', '/transactions/verify_by_reference?tx_ref=' . rawurlencode($txRef));
+    }
+
     if (empty($result['ok'])) {
         return [
             'ok' => false,
@@ -2168,7 +2218,7 @@ function verify_paystack_reference(string $reference, array $expects = []): arra
     if (!is_array($data)) {
         return ['ok' => false, 'error' => 'Payment was not successful.'];
     }
-    return validate_paystack_success_payload($data, $reference, $expects);
+    return validate_flutterwave_success_payload($data, $txRef, $expects);
 }
 
 function ensure_award_rank_schema(?PDO $pdo = null): void

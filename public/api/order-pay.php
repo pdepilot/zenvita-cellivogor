@@ -14,8 +14,8 @@ $orderRef = trim((string) ($body['reference'] ?? ''));
 if ($orderRef === '') {
     json_out(['ok' => false, 'error' => 'Missing order reference.'], 422);
 }
-if (paystack_secret_key() === '' || paystack_public_key() === '') {
-    json_out(['ok' => false, 'error' => 'Paystack keys are not configured. Ask an admin to add them in Settings → Payment.'], 503);
+if (flutterwave_secret_key() === '' || flutterwave_public_key() === '') {
+    json_out(['ok' => false, 'error' => 'Flutterwave keys are not configured. Ask an admin to configure them in Settings -> Payment.'], 503);
 }
 
 $pdo->beginTransaction();
@@ -49,11 +49,11 @@ try {
     $amountKobo = naira_to_kobo($totalAmount);
     if ($amountKobo < 10000) {
         $pdo->rollBack();
-        json_out(['ok' => false, 'error' => 'Order amount is too low for Paystack.'], 422);
+        json_out(['ok' => false, 'error' => 'Order amount is too low for Flutterwave.'], 422);
     }
 
     $paymentReference = 'ZGV-ORD-' . date('ymdHis') . '-' . strtoupper(bin2hex(random_bytes(6)));
-    $callback = app_root_url() . '/api/paystack-order-callback';
+    $callback = app_root_url() . '/api/flutterwave-order-callback';
 
     $pdo->prepare(
         "UPDATE orders
@@ -68,13 +68,21 @@ try {
     json_out(['ok' => false, 'error' => 'Could not prepare order payment.'], 500);
 }
 
-$init = paystack_request('POST', '/transaction/initialize', [
-    'email' => $email,
-    'amount' => $amountKobo,
-    'currency' => 'NGN',
-    'reference' => $paymentReference,
-    'callback_url' => $callback,
-    'metadata' => [
+$init = flutterwave_request('POST', '/payments', [
+    'tx_ref' => $paymentReference,
+    'amount' => $totalAmount,
+    'currency' => flutterwave_currency(),
+    'redirect_url' => $callback,
+    'customer' => [
+        'email' => $email,
+        'name' => (string) ($order['full_name'] ?: $email),
+        'phonenumber' => (string) ($order['phone'] ?? ''),
+    ],
+    'customizations' => [
+        'title' => 'Cellvigor Biorevive LTD',
+        'description' => 'Order ' . $order['reference'] . ' (' . $order['product_name'] . ')',
+    ],
+    'meta' => [
         'purpose' => 'product_order',
         'order_id' => (int) $order['id'],
         'order_reference' => $order['reference'],
@@ -84,10 +92,10 @@ $init = paystack_request('POST', '/transaction/initialize', [
     ],
 ]);
 
-if (empty($init['ok']) || empty($init['data']['authorization_url'])) {
+if (empty($init['ok']) || empty($init['data']['link'])) {
     $pdo->prepare("UPDATE orders SET payment_status = 'failed' WHERE id = ? AND payment_status <> 'paid'")
         ->execute([(int) $order['id']]);
-    payment_audit_log('paystack.init.failed', [
+    payment_audit_log('flutterwave.init.failed', [
         'outcome' => 'init_failed',
         'reference' => $paymentReference,
         'related_id' => (int) $order['id'],
@@ -95,11 +103,11 @@ if (empty($init['ok']) || empty($init['data']['authorization_url'])) {
     ]);
     json_out([
         'ok' => false,
-        'error' => (string) ($init['message'] ?? $init['error'] ?? 'Could not start Paystack payment.'),
+        'error' => (string) ($init['message'] ?? $init['error'] ?? 'Could not start Flutterwave payment.'),
     ], 502);
 }
 
-payment_audit_log('paystack.init', [
+payment_audit_log('flutterwave.init', [
     'outcome' => 'initialized',
     'reference' => $paymentReference,
     'related_id' => (int) $order['id'],
@@ -110,7 +118,7 @@ payment_audit_log('paystack.init', [
 json_out([
     'ok' => true,
     'pay' => true,
-    'authorizationUrl' => $init['data']['authorization_url'],
+    'authorizationUrl' => $init['data']['link'],
     'paymentReference' => $paymentReference,
     'amount' => $totalAmount,
     'order' => [

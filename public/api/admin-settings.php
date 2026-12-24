@@ -25,7 +25,7 @@ $values = [
     'binary_qualification' => !empty($body['binaryQualification']) ? '1' : '0',
     'email_alerts' => !empty($body['emailAlerts']) ? '1' : '0',
     'sms_alerts' => !empty($body['smsAlerts']) ? '1' : '0',
-    'paystack_public_key' => trim((string) ($body['paystackPublicKey'] ?? '')),
+    'flw_public_key' => trim((string) ($body['flwPublicKey'] ?? '')),
     'smtp_provider' => 'hostinger',
     'smtp_host' => trim((string) ($body['smtpHost'] ?? 'smtp.hostinger.com')) ?: 'smtp.hostinger.com',
     'smtp_port' => (string) max(1, (int) ($body['smtpPort'] ?? 465)),
@@ -42,9 +42,13 @@ if ($values['smtp_from_email'] !== '' && !filter_var($values['smtp_from_email'],
     json_out(['ok' => false, 'error' => 'Enter a valid SMTP from email.'], 422);
 }
 
-$secretIncoming = trim((string) ($body['paystackSecretKey'] ?? ''));
+$secretIncoming = trim((string) ($body['flwSecretKey'] ?? ''));
 if ($secretIncoming !== '') {
-    $values['paystack_secret_key'] = $secretIncoming;
+    $values['flw_secret_key'] = $secretIncoming;
+}
+$hashIncoming = trim((string) ($body['flwSecretHash'] ?? ''));
+if ($hashIncoming !== '') {
+    $values['flw_secret_hash'] = $hashIncoming;
 }
 
 $smtpPassword = (string) ($body['smtpPassword'] ?? '');

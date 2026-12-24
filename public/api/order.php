@@ -59,13 +59,13 @@ if (!$storeRow) {
 $unitPrice = round((float) $productRow['price'], 2);
 $totalAmount = round($unitPrice * $quantity, 2);
 if ($totalAmount < 100) {
-    json_out(['ok' => false, 'error' => 'Order amount is too low for Paystack (minimum ₦100).'], 422);
+    json_out(['ok' => false, 'error' => 'Order amount is too low for Flutterwave (minimum ₦100).'], 422);
 }
 
 $totalKobo = naira_to_kobo($totalAmount);
 $reference = 'ORD' . date('ymd') . strtoupper(bin2hex(random_bytes(6)));
 $paymentReference = 'ZGV-ORD-' . date('ymdHis') . '-' . strtoupper(bin2hex(random_bytes(6)));
-$callback = app_root_url() . '/api/paystack-order-callback';
+$callback = app_root_url() . '/api/flutterwave-order-callback';
 
 try {
     $pdo->beginTransaction();
@@ -101,13 +101,21 @@ try {
     json_out(['ok' => false, 'error' => 'The order could not be saved.'], 500);
 }
 
-$init = paystack_request('POST', '/transaction/initialize', [
-    'email' => $email,
-    'amount' => $totalKobo,
-    'currency' => 'NGN',
-    'reference' => $paymentReference,
-    'callback_url' => $callback,
-    'metadata' => [
+$init = flutterwave_request('POST', '/payments', [
+    'tx_ref' => $paymentReference,
+    'amount' => $totalAmount,
+    'currency' => flutterwave_currency(),
+    'redirect_url' => $callback,
+    'customer' => [
+        'email' => $email,
+        'name' => $fullName,
+        'phonenumber' => $phone,
+    ],
+    'customizations' => [
+        'title' => 'Cellvigor Biorevive LTD',
+        'description' => 'Order ' . $reference . ' (' . $productRow['name'] . ')',
+    ],
+    'meta' => [
         'purpose' => 'product_order',
         'order_id' => $orderId,
         'order_reference' => $reference,
@@ -118,11 +126,11 @@ $init = paystack_request('POST', '/transaction/initialize', [
     ],
 ]);
 
-if (empty($init['ok']) || empty($init['data']['authorization_url'])) {
+if (empty($init['ok']) || empty($init['data']['link'])) {
     $pdo->prepare("UPDATE orders SET payment_status = 'failed' WHERE id = ?")->execute([$orderId]);
     json_out([
         'ok' => false,
-        'error' => (string) ($init['message'] ?? $init['error'] ?? 'Could not start Paystack payment.'),
+        'error' => (string) ($init['message'] ?? $init['error'] ?? 'Could not start Flutterwave payment.'),
         'order' => [
             'id' => $orderId,
             'reference' => $reference,
@@ -134,9 +142,9 @@ if (empty($init['ok']) || empty($init['data']['authorization_url'])) {
 json_out([
     'ok' => true,
     'pay' => true,
-    'authorizationUrl' => $init['data']['authorization_url'],
+    'authorizationUrl' => $init['data']['link'],
     'paymentReference' => $paymentReference,
-    'publicKey' => paystack_public_key(),
+    'publicKey' => flutterwave_public_key(),
     'amount' => $totalAmount,
     'order' => [
         'id' => $orderId,

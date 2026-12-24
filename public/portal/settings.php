@@ -126,16 +126,20 @@ require_page_user('admin', 'login');
                 <p class="mt-2 mb-0 text-muted small">Minimum amount a member is required to request when withdrawing from their wallet balance.</p>
               </div>
               <hr>
-              <h3 class="h6">Paystack (registration)</h3>
-              <p class="text-muted small">Members must pay package price before creating an account. Paste your Paystack keys here.</p>
+              <h3 class="h6">Flutterwave (registration &amp; orders)</h3>
+              <p class="text-muted small">Members must pay package price before creating an account. Configure your Flutterwave v3 keys here or via environment variables.</p>
               <div class="row g-3 mb-3">
-                <div class="col-md-6">
-                  <label class="form-label" for="paystackPublicKey">Public key</label>
-                  <input class="form-control" id="paystackPublicKey" name="paystackPublicKey" placeholder="pk_live_â€¦ or pk_test_â€¦">
+                <div class="col-md-4">
+                  <label class="form-label" for="flwPublicKey">Public key</label>
+                  <input class="form-control" id="flwPublicKey" name="flwPublicKey" placeholder="FLWPUBK_TEST-… or FLWPUBK-…">
                 </div>
-                <div class="col-md-6">
-                  <label class="form-label" for="paystackSecretKey">Secret key</label>
-                  <input class="form-control" id="paystackSecretKey" name="paystackSecretKey" type="password" placeholder="Leave blank to keep current">
+                <div class="col-md-4">
+                  <label class="form-label" for="flwSecretKey">Secret key</label>
+                  <input class="form-control" id="flwSecretKey" name="flwSecretKey" type="password" placeholder="Leave blank to keep current">
+                </div>
+                <div class="col-md-4">
+                  <label class="form-label" for="flwSecretHash">Webhook secret hash</label>
+                  <input class="form-control" id="flwSecretHash" name="flwSecretHash" type="password" placeholder="Leave blank to keep current">
                 </div>
               </div>
               <hr>

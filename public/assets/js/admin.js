@@ -1035,11 +1035,14 @@
       form.binaryQualification.checked = !!data.binaryQualification;
     }
     form.minWithdrawal.value = data.minWithdrawal;
-    if (form.paystackPublicKey) {
-      form.paystackPublicKey.value = data.paystackPublicKey || "";
+    if (form.flwPublicKey) {
+      form.flwPublicKey.value = data.flwPublicKey || "";
     }
-    if (form.paystackSecretKey) {
-      form.paystackSecretKey.value = "";
+    if (form.flwSecretKey) {
+      form.flwSecretKey.value = "";
+    }
+    if (form.flwSecretHash) {
+      form.flwSecretHash.value = "";
     }
     if (form.storeSalesTarget) {
       form.storeSalesTarget.value = data.storeSalesTarget || "3000000";
@@ -1197,8 +1200,9 @@
         pairPv: form.pairPv.value,
         binaryQualification: form.binaryQualification ? form.binaryQualification.checked : true,
         minWithdrawal: form.minWithdrawal.value,
-        paystackPublicKey: form.paystackPublicKey ? form.paystackPublicKey.value.trim() : "",
-        paystackSecretKey: form.paystackSecretKey ? form.paystackSecretKey.value.trim() : "",
+        flwPublicKey: form.flwPublicKey ? form.flwPublicKey.value.trim() : "",
+        flwSecretKey: form.flwSecretKey ? form.flwSecretKey.value.trim() : "",
+        flwSecretHash: form.flwSecretHash ? form.flwSecretHash.value.trim() : "",
         storeSalesTarget: form.storeSalesTarget ? form.storeSalesTarget.value : "3000000",
         storeSalesBonus: form.storeSalesBonus ? form.storeSalesBonus.value : "0",
         emailAlerts: form.emailAlerts.checked,

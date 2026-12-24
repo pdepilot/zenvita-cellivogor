@@ -1711,11 +1711,11 @@
     form.quantity.addEventListener("input", updateOrderTotal);
     toggleFulfillment();
 
-    function startPaystack(url) {
+    function startFlutterwave(url) {
       if (!url) {
         return;
       }
-      Z.showToast("Redirecting to Paystack…");
+      Z.showToast("Redirecting to Flutterwave…");
       window.location.href = url;
     }
 
@@ -1742,7 +1742,7 @@
           Z.showToast("This order is already paid.");
           return loadOrders().then(paintHistory);
         }
-        startPaystack(payload.authorizationUrl);
+        startFlutterwave(payload.authorizationUrl);
       }).catch(function () {
         if (button) {
           button.disabled = false;
@@ -1781,7 +1781,7 @@
         valid = false;
       }
       if (!form.email.value.trim() || form.email.value.indexOf("@") === -1) {
-        Z.setFieldError(form.email, "Enter a valid email for Paystack.");
+        Z.setFieldError(form.email, "Enter a valid email for Flutterwave.");
         valid = false;
       }
       if (mode === "home_delivery") {
@@ -1800,7 +1800,7 @@
       }
       var button = document.getElementById("orderSubmitBtn");
       button.disabled = true;
-      button.textContent = "Starting Paystack…";
+      button.textContent = "Starting Flutterwave…";
       var notes = mode === "home_delivery"
         ? form.deliveryNotes.value.trim()
         : (document.getElementById("orderPickupNotes").value || "").trim();
@@ -1826,21 +1826,21 @@
       }).then(function (payload) {
         if (!payload.ok) {
           button.disabled = false;
-          button.textContent = "Pay with Paystack";
+          button.textContent = "Pay with Flutterwave";
           Z.showToast(payload.error || "The order could not be started.", "error");
           return;
         }
         if (payload.authorizationUrl) {
-          startPaystack(payload.authorizationUrl);
+          startFlutterwave(payload.authorizationUrl);
           return;
         }
         button.disabled = false;
-        button.textContent = "Pay with Paystack";
-        Z.showToast("Order saved, but Paystack did not return a payment link.", "error");
+        button.textContent = "Pay with Flutterwave";
+        Z.showToast("Order saved, but Flutterwave did not return a payment link.", "error");
         return loadOrders().then(paintHistory);
       }).catch(function () {
         button.disabled = false;
-        button.textContent = "Pay with Paystack";
+        button.textContent = "Pay with Flutterwave";
         Z.showToast("The order server did not respond.", "error");
       });
     });

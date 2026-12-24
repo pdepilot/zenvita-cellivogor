@@ -4,11 +4,13 @@ require __DIR__ . '/bootstrap.php';
 ensure_order_payment_schema();
 start_session();
 
-$reference = trim((string) ($_GET['reference'] ?? $_GET['trxref'] ?? ''));
+$reference = trim((string) ($_GET['tx_ref'] ?? $_GET['reference'] ?? $_GET['trxref'] ?? ''));
+$transactionId = trim((string) ($_GET['transaction_id'] ?? ''));
+$redirectStatus = strtolower(trim((string) ($_GET['status'] ?? '')));
 $orderUrl = app_root_url() . '/dashboard/order';
 
 if ($reference === '') {
-    payment_audit_log('paystack.verify.failed', [
+    payment_audit_log('flutterwave.verify.failed', [
         'outcome' => 'missing_reference',
         'purpose' => 'product_order',
     ]);
@@ -30,7 +32,7 @@ try {
 
     if (!$order) {
         $pdo->rollBack();
-        payment_audit_log('paystack.verify.failed', [
+        payment_audit_log('flutterwave.verify.failed', [
             'outcome' => 'order_missing',
             'reference' => $reference,
             'purpose' => 'product_order',
@@ -44,7 +46,7 @@ try {
 
     if (($order['payment_status'] ?? '') === 'paid') {
         $pdo->commit();
-        payment_audit_log('paystack.callback.duplicate', [
+        payment_audit_log('flutterwave.callback.duplicate', [
             'outcome' => 'already_paid',
             'reference' => $reference,
             'related_id' => (int) $order['id'],
@@ -54,18 +56,35 @@ try {
         exit;
     }
 
-    $verified = verify_paystack_reference($reference, [
-        'reference' => (string) $order['payment_reference'],
-        'amount_kobo' => $expectedKobo,
-        'currency' => 'NGN',
-        'purpose' => 'product_order',
-    ]);
-    if (empty($verified['ok'])) {
+    if ($redirectStatus === 'cancelled' || $redirectStatus === 'canceled') {
         $pdo->prepare("UPDATE orders SET payment_status = 'failed' WHERE id = ? AND payment_status <> 'paid'")
             ->execute([(int) $order['id']]);
         $pdo->commit();
-        payment_audit_log('paystack.verify.failed', [
-            'outcome' => 'verify_rejected',
+        payment_audit_log('flutterwave.verify.cancelled', [
+            'outcome' => 'cancelled',
+            'reference' => $reference,
+            'related_id' => (int) $order['id'],
+            'purpose' => 'product_order',
+        ]);
+        header('Location: ' . $orderUrl . '?pay=failed&error=' . rawurlencode('Payment was cancelled.') . '&ref=' . rawurlencode($orderRef));
+        exit;
+    }
+
+    $verified = verify_flutterwave_transaction($reference, $transactionId, [
+        'reference' => (string) $order['payment_reference'],
+        'amount_kobo' => $expectedKobo,
+        'currency' => flutterwave_currency(),
+        'purpose' => 'product_order',
+        'email' => (string) ($order['email'] ?? ''),
+    ]);
+    if (empty($verified['ok'])) {
+        if (empty($verified['pending'])) {
+            $pdo->prepare("UPDATE orders SET payment_status = 'failed' WHERE id = ? AND payment_status <> 'paid'")
+                ->execute([(int) $order['id']]);
+        }
+        $pdo->commit();
+        payment_audit_log('flutterwave.verify.failed', [
+            'outcome' => !empty($verified['pending']) ? 'pending' : 'verify_rejected',
             'reference' => $reference,
             'related_id' => (int) $order['id'],
             'purpose' => 'product_order',
@@ -75,7 +94,7 @@ try {
         exit;
     }
 
-    $paystackRef = (string) ($verified['reference'] ?? $reference);
+    $gatewayRef = (string) ($verified['flw_ref'] ?? $reference);
     $paidAmount = round($expectedKobo / 100, 2);
 
     $upd = $pdo->prepare(
@@ -86,7 +105,7 @@ try {
              paid_at = NOW()
          WHERE id = ? AND payment_status <> 'paid'"
     );
-    $upd->execute([$paystackRef, $paidAmount, (int) $order['id']]);
+    $upd->execute([$gatewayRef, $paidAmount, (int) $order['id']]);
 
     if ($upd->rowCount() === 1) {
         $pdo->prepare(
@@ -111,7 +130,7 @@ try {
             'amount_kobo' => $expectedKobo,
         ]);
     } else {
-        payment_audit_log('paystack.callback.duplicate', [
+        payment_audit_log('flutterwave.callback.duplicate', [
             'outcome' => 'update_race',
             'reference' => $reference,
             'related_id' => (int) $order['id'],

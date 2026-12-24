@@ -6,6 +6,7 @@ return [
     'user' => 'root',
     'pass' => '',
     // Prefer portal Settings → Payment, or set keys here as fallback.
-    'paystack_public_key' => '',
-    'paystack_secret_key' => '',
+    'flw_public_key' => '',
+    'flw_secret_key' => '',
+    'flw_secret_hash' => '',
 ];
